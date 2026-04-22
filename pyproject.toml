@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "OfflineGCRL-Pytorch"
+version = "0.1.0"
+description = "PyTorch implementations of offline goal-conditioned reinforcement learning baselines on OGBench."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "OfflineGCRL-Pytorch Contributors" }]
+dependencies = [
+    "torch==2.2.2",
+    "torchvision==0.17.2",
+    "numpy==1.26.4",
+    "gymnasium[mujoco]==0.29.1",
+    "mujoco>=3.1.6",
+    "dm_control>=1.0.20",
+    "PyYAML==6.0.2",
+    "tqdm>=4.66",
+    "ogbench==1.2.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.4"]
+wandb = ["wandb>=0.18"]
+
+[project.scripts]
+offline-gcrl-train = "main:main"
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["offline_gcrl*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
