@@ -153,20 +153,23 @@ class GCEncoder(nn.Module):
         *,
         goal_encoded: bool = False,
     ) -> torch.Tensor:
+        if self.concat_encoder is not None:
+            if goals is None:
+                raise ValueError("GCEncoder with concat_encoder requires goals.")
+            if goal_encoded:
+                raise ValueError("goal_encoded=True is incompatible with concat_encoder.")
+            return self.concat_encoder(torch.cat([observations, goals], dim=-1))
+
         reps = []
         reps.append(self.state_encoder(observations) if self.state_encoder is not None else observations)
         if goals is not None:
             if goal_encoded:
-                if self.goal_encoder is not None and self.concat_encoder is not None:
-                    raise ValueError("goal_encoded=True is incompatible with both goal_encoder and concat_encoder.")
                 reps.append(goals)
             else:
                 if self.goal_encoder is not None:
                     reps.append(self.goal_encoder(goals))
                 elif self.concat_encoder is None:
                     reps.append(goals)
-                if self.concat_encoder is not None:
-                    reps.append(self.concat_encoder(torch.cat([observations, goals], dim=-1)))
         return torch.cat(reps, dim=-1)
 
 

@@ -21,6 +21,10 @@ def make_concat_gc_encoder_factory(encoder_name: str | None):
     return factory
 
 
+def _looks_like_image_batch(tensor: torch.Tensor) -> bool:
+    return tensor.ndim >= 4
+
+
 class BaseAgent(ABC):
     def __init__(self, config: dict[str, Any], device: str | torch.device):
         self.config = config
@@ -43,6 +47,10 @@ class BaseAgent(ABC):
     def finalize_setup(self, example_batch: dict[str, Any]) -> None:
         observations = torch.as_tensor(example_batch["observations"], device=self.device)
         goals = torch.as_tensor(example_batch.get("actor_goals", example_batch["observations"]), device=self.device)
+        if _looks_like_image_batch(observations) and self.config.get("model", {}).get("encoder") is None:
+            raise ValueError(
+                "Image observations require `model.encoder` to be set, for example `model.encoder=impala`."
+            )
         self._observation_ndim = observations.ndim
         self._goal_ndim = goals.ndim
         self.networks.to(self.device)

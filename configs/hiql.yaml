@@ -22,6 +22,7 @@ eval:
   gaussian: null
   video_episodes: 0
   video_frame_skip: 3
+  plot_value_map: true
 
 agent:
   name: hiql

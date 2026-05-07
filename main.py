@@ -17,7 +17,30 @@ from offline_gcrl.agents import AGENTS
 from offline_gcrl.config import load_config, make_run_name, save_config
 from offline_gcrl.dataset import build_dataset
 from offline_gcrl.envs import evaluate, make_ogbench_env_and_datasets
+from offline_gcrl.evaluation import plot_value_function_grid
 from offline_gcrl.utils import CSVLogger, average_metrics, set_seed
+
+
+DEFAULT_VISUAL_ENCODER = "impala"
+
+
+def _looks_like_image_batch(observations) -> bool:
+    shape = getattr(observations, "shape", None)
+    return shape is not None and len(shape) >= 4
+
+
+def configure_visual_encoder(config: dict, example_batch: dict | None = None) -> bool:
+    model_cfg = config.setdefault("model", {})
+    if model_cfg.get("encoder") is not None:
+        return False
+
+    env_name = str(config.get("env_name", ""))
+    observations = None if example_batch is None else example_batch.get("observations")
+    if env_name.startswith("visual-") or _looks_like_image_batch(observations):
+        model_cfg["encoder"] = DEFAULT_VISUAL_ENCODER
+        print(f"[INFO] Detected visual observations; defaulting model.encoder={DEFAULT_VISUAL_ENCODER}.")
+        return True
+    return False
 
 
 def parse_args():
@@ -53,6 +76,7 @@ def resolve_device(config: dict) -> torch.device:
 
 def run_training(config: dict) -> Path:
     set_seed(config["seed"])
+    configure_visual_encoder(config)
     run_name = config.get("run_name") or make_run_name(config)
     run_dir = Path(config.get("save_dir", "outputs")) / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -71,6 +95,10 @@ def run_training(config: dict) -> Path:
         raise RuntimeError("Training dataset could not be constructed.")
 
     example_batch = train_dataset.sample(2)
+    if configure_visual_encoder(config, example_batch):
+        save_config(config, run_dir / "config.yaml")
+        if wandb is not None:
+            wandb.config.update({"model": config["model"]}, allow_val_change=True)
     device = resolve_device(config)
     agent_name = config["agent"]["name"].lower()
     if agent_name not in AGENTS:
@@ -107,10 +135,11 @@ def run_training(config: dict) -> Path:
         if step % train_cfg["eval_interval"] == 0:
             task_infos = getattr(getattr(env, "unwrapped", env), "task_infos", getattr(env, "task_infos", []))
             num_tasks = eval_cfg.get("num_tasks") or len(task_infos) or 1
+            task_ids = list(range(1, num_tasks + 1))
             eval_row = {}
             overall_success = []
             task_iterator = tqdm(
-                range(1, num_tasks + 1),
+                task_ids,
                 dynamic_ncols=True,
                 leave=True,
             )
@@ -135,6 +164,21 @@ def run_training(config: dict) -> Path:
                 eval_row["overall_success_rate"] = float(sum(overall_success) / len(overall_success))
             eval_row["step"] = step
             eval_logger.log(eval_row)
+            if eval_cfg.get("plot_value_map", False):
+                for plot_task_id in task_ids:
+                    try:
+                        save_path = run_dir / f"value_map_{agent_name}_step{step}_task{plot_task_id}"
+                        plot_value_function_grid(
+                            agent=agent,
+                            agent_name=agent_name,
+                            task_id=int(plot_task_id),
+                            env=env,
+                            grid_size=100,
+                            output_path=str(save_path),
+                            draw_maze_flag=True,
+                        )
+                    except Exception as exc:
+                        print(f"[WARN] Failed to plot value map for task {plot_task_id}: {exc}")
             if wandb is not None:
                 wandb.log({f"eval/{key}": value for key, value in eval_row.items() if key != "step"}, step=step)
 
