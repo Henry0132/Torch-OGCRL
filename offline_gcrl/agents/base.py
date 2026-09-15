@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 
 from offline_gcrl.networks import GCEncoder, build_visual_encoder
-from offline_gcrl.utils import to_device
+from offline_gcrl.utils import batch_to_device, to_device
 
 
 def make_concat_gc_encoder_factory(encoder_name: str | None):
@@ -42,7 +42,7 @@ class BaseAgent(ABC):
         self.networks.eval()
 
     def to_batch(self, batch: dict[str, Any]) -> dict[str, Any]:
-        return to_device(batch, self.device)
+        return batch_to_device(batch, self.device)
 
     def finalize_setup(self, example_batch: dict[str, Any]) -> None:
         observations = torch.as_tensor(example_batch["observations"], device=self.device)

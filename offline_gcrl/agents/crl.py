@@ -7,6 +7,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from offline_gcrl.utils import metrics_to_python
 from offline_gcrl.agents.base import BaseAgent, make_concat_gc_encoder_factory
 from offline_gcrl.networks import GCActor, GCBilinearValue, TwinGCBilinearCritic, build_visual_encoder
 from offline_gcrl.utils import freeze_parameters
@@ -61,7 +62,7 @@ class CRLAgent(BaseAgent):
             trainable += list(self.networks["value"].parameters())
         self.optimizers["agent"] = torch.optim.Adam(trainable, lr=agent_cfg["lr"])
 
-    def contrastive_loss(self, batch: dict[str, torch.Tensor], module_name: str) -> tuple[torch.Tensor, dict[str, float]]:
+    def contrastive_loss(self, batch: dict[str, torch.Tensor], module_name: str, *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         batch_size = batch["observations"].shape[0]
         actions = batch["actions"] if module_name == "critic" else None
         value_fn = self.networks[module_name]
@@ -82,20 +83,21 @@ class CRLAgent(BaseAgent):
         logits_pos = (logits_mean * identity).sum() / identity.sum()
         logits_neg = (logits_mean * (1.0 - identity)).sum() / (1.0 - identity).sum()
 
-        return loss, {
-            "contrastive_loss": float(loss.item()),
-            "v_mean": float(exp_v.mean().item()),
-            "v_max": float(exp_v.max().item()),
-            "v_min": float(exp_v.min().item()),
-            "binary_accuracy": float(((logits_mean > 0) == identity.bool()).float().mean().item()),
-            "categorical_accuracy": float(correct.float().mean().item()),
-            "logits_pos": float(logits_pos.item()),
-            "logits_neg": float(logits_neg.item()),
-            "logits": float(logits_mean.mean().item()),
+        metrics = {
+            "contrastive_loss": loss,
+            "v_mean": exp_v.mean(),
+            "v_max": exp_v.max(),
+            "v_min": exp_v.min(),
+            "binary_accuracy": ((logits_mean > 0) == identity.bool()).float().mean(),
+            "categorical_accuracy": correct.float().mean(),
+            "logits_pos": logits_pos,
+            "logits_neg": logits_neg,
+            "logits": logits_mean.mean(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
-    def actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
-        dist = self.networks["actor"](batch["observations"], batch["actor_goals"])
+    def actor_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
+        dist = self.networks["actor"](batch["observations"], batch["actor_goals"], validate_args=False if tensor_metrics else None)
         log_prob = dist.log_prob(batch["actions"])
 
         if self.config["agent"]["actor_loss"] == "awr":
@@ -105,13 +107,14 @@ class CRLAgent(BaseAgent):
                 advantage = torch.minimum(q1, q2) - v
                 weights = torch.exp(advantage * self.config["agent"]["alpha"]).clamp(max=100.0)
             loss = -(weights * log_prob).mean()
-            return loss, {
-                "actor_loss": float(loss.item()),
-                "adv": float(advantage.mean().item()),
-                "bc_log_prob": float(log_prob.mean().item()),
-                "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-                "std": float(dist.scale_diag.mean().item()),
+            metrics = {
+                "actor_loss": loss,
+                "adv": advantage.mean(),
+                "bc_log_prob": log_prob.mean(),
+                "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+                "std": dist.scale_diag.mean(),
             }
+            return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
         if self.config["agent"]["actor_loss"] != "ddpgbc":
             raise ValueError(f"Unsupported actor loss: {self.config['agent']['actor_loss']}")
@@ -123,26 +126,27 @@ class CRLAgent(BaseAgent):
         q_loss = -q.mean() / (q.abs().mean().detach() + 1e-6)
         bc_loss = -(self.config["agent"]["alpha"] * log_prob).mean()
         loss = q_loss + bc_loss
-        return loss, {
-            "actor_loss": float(loss.item()),
-            "q_loss": float(q_loss.item()),
-            "bc_loss": float(bc_loss.item()),
-            "q_mean": float(q.mean().item()),
-            "q_abs_mean": float(q.abs().mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+        metrics = {
+            "actor_loss": loss,
+            "q_loss": q_loss,
+            "bc_loss": bc_loss,
+            "q_mean": q.mean(),
+            "q_abs_mean": q.abs().mean(),
+            "bc_log_prob": log_prob.mean(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+            "std": dist.scale_diag.mean(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
     def update(self, batch: dict[str, Any]) -> dict[str, float]:
         batch = self.to_batch(batch)
         self.train()
-        critic_loss, critic_metrics = self.contrastive_loss(batch, "critic")
+        critic_loss, critic_metrics = self.contrastive_loss(batch, "critic", tensor_metrics=True)
         if "value" in self.networks:
-            value_loss, value_metrics = self.contrastive_loss(batch, "value")
+            value_loss, value_metrics = self.contrastive_loss(batch, "value", tensor_metrics=True)
         else:
-            value_loss, value_metrics = torch.tensor(0.0, device=self.device), {}
-        actor_loss, actor_metrics = self.actor_loss(batch)
+            value_loss, value_metrics = batch["observations"].new_zeros(()), {}
+        actor_loss, actor_metrics = self.actor_loss(batch, tensor_metrics=True)
         total_loss = critic_loss + value_loss + actor_loss
 
         self.optimizers["agent"].zero_grad(set_to_none=True)
@@ -150,11 +154,11 @@ class CRLAgent(BaseAgent):
         self.optimizers["agent"].step()
         self.steps += 1
 
-        metrics = {"loss": float(total_loss.item())}
+        metrics = {"loss": total_loss}
         metrics.update({f"critic/{key}": value for key, value in critic_metrics.items()})
         metrics.update({f"value/{key}": value for key, value in value_metrics.items()})
         metrics.update({f"actor/{key}": value for key, value in actor_metrics.items()})
-        return metrics
+        return metrics_to_python(metrics)
 
     @torch.no_grad()
     def sample_actions(

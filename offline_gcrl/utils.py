@@ -37,6 +37,24 @@ def to_device(value: Any, device: torch.device) -> Any:
     return value
 
 
+def batch_to_device(batch: dict[str, Any], device: torch.device) -> dict[str, Any]:
+    """Copy a float32 NumPy batch to CUDA once, preserving every field and shape."""
+    device = torch.device(device)
+    if device.type != "cuda" or not batch or not all(
+        isinstance(value, np.ndarray) and value.dtype == np.float32 for value in batch.values()
+    ):
+        return to_device(batch, device)
+    sizes = [value.size for value in batch.values()]
+    host = torch.empty(sum(sizes), dtype=torch.float32, pin_memory=True)
+    offset = 0
+    for value, size in zip(batch.values(), sizes):
+        host[offset:offset + size].copy_(torch.from_numpy(value).reshape(-1))
+        offset += size
+    copied = host.to(device, non_blocking=True)
+    return {key: value.reshape(batch[key].shape)
+            for key, value in zip(batch, copied.split(sizes))}
+
+
 def soft_update(target: torch.nn.Module, source: torch.nn.Module, tau: float) -> None:
     with torch.no_grad():
         for target_param, source_param in zip(target.parameters(), source.parameters()):
@@ -106,3 +124,11 @@ def _to_python_scalar(value: Any) -> Any:
     if isinstance(value, np.generic):
         return value.item()
     return value
+
+
+def metrics_to_python(metrics: dict[str, torch.Tensor]) -> dict[str, float]:
+    """Transfer detached scalar metrics together, preserving Python-float callers."""
+    if not metrics:
+        return {}
+    values = torch.stack([value.detach() for value in metrics.values()]).cpu().tolist()
+    return dict(zip(metrics, values))

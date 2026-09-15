@@ -8,6 +8,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from offline_gcrl.utils import metrics_to_python
 from offline_gcrl.agents.base import BaseAgent, make_concat_gc_encoder_factory
 from offline_gcrl.networks import GCActor, GCValueNet, Identity, LengthNormalize, MLP, TwinGCValue, build_visual_encoder
 from offline_gcrl.utils import soft_update
@@ -105,7 +106,7 @@ class HIQLAgent(BaseAgent):
         value_net = self.networks["target_value"] if use_target else self.networks["value"]
         return value_net(state_encoder(observations), self.goal_rep(observations, goals))
 
-    def value_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def value_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         with torch.no_grad():
             next_v1_t, next_v2_t = self.value_outputs(batch["next_observations"], batch["value_goals"], use_target=True)
             next_v_t = torch.minimum(next_v1_t, next_v2_t)
@@ -123,14 +124,15 @@ class HIQLAgent(BaseAgent):
         loss1 = self.expectile_loss(advantage, q1 - v1, self.config["agent"]["expectile"]).mean()
         loss2 = self.expectile_loss(advantage, q2 - v2, self.config["agent"]["expectile"]).mean()
         loss = loss1 + loss2
-        return loss, {
-            "value_loss": float(loss.item()),
-            "v_mean": float(v.mean().item()),
-            "v_max": float(v.max().item()),
-            "v_min": float(v.min().item()),
+        metrics = {
+            "value_loss": loss,
+            "v_mean": v.mean(),
+            "v_max": v.max(),
+            "v_min": v.min(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
-    def low_actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def low_actor_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         with torch.no_grad():
             v1, v2 = self.value_outputs(batch["observations"], batch["low_actor_goals"])
             nv1, nv2 = self.value_outputs(batch["next_observations"], batch["low_actor_goals"])
@@ -143,18 +145,19 @@ class HIQLAgent(BaseAgent):
         if not self.config["agent"]["low_actor_rep_grad"]:
             goal_reps = goal_reps.detach()
         low_state = self.networks["low_actor_state_encoder"](batch["observations"])
-        dist = self.networks["low_actor"](low_state, goal_reps)
+        dist = self.networks["low_actor"](low_state, goal_reps, validate_args=False if tensor_metrics else None)
         log_prob = dist.log_prob(batch["actions"])
         loss = -(weights * log_prob).mean()
-        return loss, {
-            "actor_loss": float(loss.item()),
-            "adv": float(advantage.mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+        metrics = {
+            "actor_loss": loss,
+            "adv": advantage.mean(),
+            "bc_log_prob": log_prob.mean(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+            "std": dist.scale_diag.mean(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
-    def high_actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def high_actor_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         with torch.no_grad():
             v1, v2 = self.value_outputs(batch["observations"], batch["high_actor_goals"])
             nv1, nv2 = self.value_outputs(batch["high_actor_targets"], batch["high_actor_goals"])
@@ -163,24 +166,25 @@ class HIQLAgent(BaseAgent):
             advantage = nv - v
             weights = torch.exp(advantage * self.config["agent"]["high_alpha"]).clamp(max=100.0)
 
-        dist = self.networks["high_actor"](batch["observations"], batch["high_actor_goals"])
+        dist = self.networks["high_actor"](batch["observations"], batch["high_actor_goals"], validate_args=False if tensor_metrics else None)
         target = self.goal_rep(batch["observations"], batch["high_actor_targets"]).detach()
         log_prob = dist.log_prob(target)
         loss = -(weights * log_prob).mean()
-        return loss, {
-            "actor_loss": float(loss.item()),
-            "adv": float(advantage.mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - target) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+        metrics = {
+            "actor_loss": loss,
+            "adv": advantage.mean(),
+            "bc_log_prob": log_prob.mean(),
+            "mse": ((dist.mode() - target) ** 2).mean(),
+            "std": dist.scale_diag.mean(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
     def update(self, batch: dict[str, Any]) -> dict[str, float]:
         batch = self.to_batch(batch)
         self.train()
-        value_loss, value_metrics = self.value_loss(batch)
-        low_actor_loss, low_metrics = self.low_actor_loss(batch)
-        high_actor_loss, high_metrics = self.high_actor_loss(batch)
+        value_loss, value_metrics = self.value_loss(batch, tensor_metrics=True)
+        low_actor_loss, low_metrics = self.low_actor_loss(batch, tensor_metrics=True)
+        high_actor_loss, high_metrics = self.high_actor_loss(batch, tensor_metrics=True)
         total_loss = value_loss + low_actor_loss + high_actor_loss
 
         self.optimizers["agent"].zero_grad(set_to_none=True)
@@ -194,11 +198,11 @@ class HIQLAgent(BaseAgent):
         )
         self.steps += 1
 
-        metrics = {"loss": float(total_loss.item())}
+        metrics = {"loss": total_loss}
         metrics.update({f"value/{key}": value for key, value in value_metrics.items()})
         metrics.update({f"low_actor/{key}": value for key, value in low_metrics.items()})
         metrics.update({f"high_actor/{key}": value for key, value in high_metrics.items()})
-        return metrics
+        return metrics_to_python(metrics)
 
     @torch.no_grad()
     def sample_actions(

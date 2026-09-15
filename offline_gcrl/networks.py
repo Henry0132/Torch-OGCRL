@@ -174,12 +174,14 @@ class GCEncoder(nn.Module):
 
 
 class DiagGaussian:
-    def __init__(self, mean: torch.Tensor, log_std: torch.Tensor, temperature: float = 1.0):
+    def __init__(self, mean: torch.Tensor, log_std: torch.Tensor, temperature: float = 1.0,
+                 *, validate_args: bool | None = None):
         scale = log_std.exp() * max(temperature, 1e-6)
         self.mean = mean
         self.log_std = log_std
         self.scale_diag = scale
-        self.dist = Independent(Normal(loc=mean, scale=scale), 1)
+        self.dist = Independent(Normal(loc=mean, scale=scale, validate_args=validate_args),
+                                1, validate_args=validate_args)
 
     def sample(self) -> torch.Tensor:
         return self.dist.sample()
@@ -226,6 +228,7 @@ class GCActor(nn.Module):
         *,
         goal_encoded: bool = False,
         temperature: float = 1.0,
+        validate_args: bool | None = None,
     ) -> DiagGaussian:
         if self.gc_encoder is not None:
             inputs = self.gc_encoder(observations, goals, goal_encoded=goal_encoded)
@@ -243,7 +246,7 @@ class GCActor(nn.Module):
         else:
             log_std = self.log_std_parameter.expand_as(mean)
         log_std = log_std.clamp(self.log_std_min, self.log_std_max)
-        return DiagGaussian(mean, log_std, temperature=temperature)
+        return DiagGaussian(mean, log_std, temperature=temperature, validate_args=validate_args)
 
 
 class GCValueNet(nn.Module):

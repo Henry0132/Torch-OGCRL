@@ -95,6 +95,25 @@ python main.py --config configs/qrl.yaml env_name=antmaze-large-navigate-v0
 python main.py --config configs/crl.yaml env_name=antmaze-large-navigate-v0
 ```
 
+### Faster CUDA training and parallel evaluation
+
+CUDA updates now group float32 NumPy batch transfers and logging metrics to reduce
+CPU/GPU synchronization. Batch size, losses, optimizers, target updates, precision,
+and initialization are unchanged. No additional training flag is required.
+
+For state-vector tasks, evaluate several CPU environments with one batched policy:
+
+```bash
+python main.py --config configs/hiql.yaml \
+  env_name=antmaze-giant-navigate-v0 agent.discount=0.995 \
+  eval.num_envs=8 eval.seed=0 eval.plot_value_map=false
+```
+
+`eval.num_envs=1` remains the default. Parallel evaluation currently supports
+continuous actions and state vectors without frame stacking; use serial evaluation
+for videos or visual observations. See [performance and evaluation details](docs/performance.md)
+for seed semantics, limitations, measurements, and verification commands.
+
 ### Command-Line Overrides
 
 Configs are regular YAML files under `configs/`, and you can override any field from the command line with `key=value` syntax.
