@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from offline_gcrl.utils import metrics_to_python
 from offline_gcrl.agents.base import BaseAgent, make_concat_gc_encoder_factory
 from offline_gcrl.networks import GCActor, GCValueNet
 from offline_gcrl.utils import soft_update
@@ -57,7 +58,7 @@ class GCIVLAgent(BaseAgent):
         weight = torch.where(advantage >= 0, expectile, 1.0 - expectile)
         return weight * diff.square()
 
-    def value_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def value_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         with torch.no_grad():
             next_v_t = self.networks["target_value"](batch["next_observations"], batch["value_goals"])
             q = batch["rewards"] + self.config["agent"]["discount"] * batch["masks"] * next_v_t
@@ -66,36 +67,38 @@ class GCIVLAgent(BaseAgent):
 
         v = self.networks["value"](batch["observations"], batch["value_goals"])
         loss = self.expectile_loss(advantage, q - v, self.config["agent"]["expectile"]).mean()
-        return loss, {
-            "value_loss": float(loss.item()),
-            "v_mean": float(v.mean().item()),
-            "v_max": float(v.max().item()),
-            "v_min": float(v.min().item()),
+        metrics = {
+            "value_loss": loss,
+            "v_mean": v.mean(),
+            "v_max": v.max(),
+            "v_min": v.min(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
-    def actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def actor_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         with torch.no_grad():
             v = self.networks["value"](batch["observations"], batch["actor_goals"])
             nv = self.networks["value"](batch["next_observations"], batch["actor_goals"])
             advantage = nv - v
             weights = torch.exp(advantage * self.config["agent"]["alpha"]).clamp(max=100.0)
 
-        dist = self.networks["actor"](batch["observations"], batch["actor_goals"])
+        dist = self.networks["actor"](batch["observations"], batch["actor_goals"], validate_args=False if tensor_metrics else None)
         log_prob = dist.log_prob(batch["actions"])
         loss = -(weights * log_prob).mean()
-        return loss, {
-            "actor_loss": float(loss.item()),
-            "adv": float(advantage.mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+        metrics = {
+            "actor_loss": loss,
+            "adv": advantage.mean(),
+            "bc_log_prob": log_prob.mean(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+            "std": dist.scale_diag.mean(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
     def update(self, batch: dict[str, Any]) -> dict[str, float]:
         batch = self.to_batch(batch)
         self.train()
-        value_loss, value_metrics = self.value_loss(batch)
-        actor_loss, actor_metrics = self.actor_loss(batch)
+        value_loss, value_metrics = self.value_loss(batch, tensor_metrics=True)
+        actor_loss, actor_metrics = self.actor_loss(batch, tensor_metrics=True)
         total_loss = value_loss + actor_loss
 
         self.optimizers["agent"].zero_grad(set_to_none=True)
@@ -104,10 +107,10 @@ class GCIVLAgent(BaseAgent):
         soft_update(self.networks["target_value"], self.networks["value"], self.config["agent"]["tau"])
         self.steps += 1
 
-        metrics = {"loss": float(total_loss.item())}
+        metrics = {"loss": total_loss}
         metrics.update({f"value/{key}": value for key, value in value_metrics.items()})
         metrics.update({f"actor/{key}": value for key, value in actor_metrics.items()})
-        return metrics
+        return metrics_to_python(metrics)
 
     @torch.no_grad()
     def sample_actions(

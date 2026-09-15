@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 import torch.nn as nn
 
+from offline_gcrl.utils import metrics_to_python
 from offline_gcrl.agents.base import BaseAgent, make_concat_gc_encoder_factory
 from offline_gcrl.networks import (
     ExpScalarParameter,
@@ -116,7 +117,7 @@ class QRLAgent(BaseAgent):
         if "dynamics" in self.networks:
             _reset_qrl_dynamics(self.networks["dynamics"])
 
-    def value_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def value_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         d_neg = self.networks["value"](batch["observations"], batch["value_goals"])
         d_pos = self.networks["value"](batch["observations"], batch["next_observations"])
         lam = self.networks["lam"]()
@@ -125,31 +126,33 @@ class QRLAgent(BaseAgent):
         value_loss = d_neg_loss + d_pos_loss * lam.detach()
         lam_loss = lam * (self.config["agent"]["eps"] - d_pos_loss.detach())
         total_loss = value_loss + lam_loss
-        return total_loss, {
-            "total_loss": float(total_loss.item()),
-            "value_loss": float(value_loss.item()),
-            "lam_loss": float(lam_loss.item()),
-            "d_neg_loss": float(d_neg_loss.item()),
-            "d_neg_mean": float(d_neg.mean().item()),
-            "d_neg_max": float(d_neg.max().item()),
-            "d_neg_min": float(d_neg.min().item()),
-            "d_pos_loss": float(d_pos_loss.item()),
-            "d_pos_mean": float(d_pos.mean().item()),
-            "d_pos_max": float(d_pos.max().item()),
-            "d_pos_min": float(d_pos.min().item()),
-            "lam": float(lam.item()),
+        metrics = {
+            "total_loss": total_loss,
+            "value_loss": value_loss,
+            "lam_loss": lam_loss,
+            "d_neg_loss": d_neg_loss,
+            "d_neg_mean": d_neg.mean(),
+            "d_neg_max": d_neg.max(),
+            "d_neg_min": d_neg.min(),
+            "d_pos_loss": d_pos_loss,
+            "d_pos_mean": d_pos.mean(),
+            "d_pos_max": d_pos.max(),
+            "d_pos_min": d_pos.min(),
+            "lam": lam,
         }
+        return total_loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
-    def dynamics_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def dynamics_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         _, ob_reps, next_ob_reps = self.networks["value"](batch["observations"], batch["next_observations"], info=True)
         pred_next_ob_reps = ob_reps + self.networks["dynamics"](torch.cat([ob_reps, batch["actions"]], dim=-1))
         dist1 = self.networks["value"](next_ob_reps, pred_next_ob_reps, is_phi=True)
         dist2 = self.networks["value"](pred_next_ob_reps, next_ob_reps, is_phi=True)
         loss = 0.5 * (dist1 + dist2).mean()
-        return loss, {"dynamics_loss": float(loss.item())}
+        metrics = {"dynamics_loss": loss}
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
-    def actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
-        dist = self.networks["actor"](batch["observations"], batch["actor_goals"])
+    def actor_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
+        dist = self.networks["actor"](batch["observations"], batch["actor_goals"], validate_args=False if tensor_metrics else None)
         log_prob = dist.log_prob(batch["actions"])
 
         if self.config["agent"]["actor_loss"] == "awr":
@@ -159,13 +162,14 @@ class QRLAgent(BaseAgent):
                 advantage = nv - v
                 weights = torch.exp(advantage * self.config["agent"]["alpha"]).clamp(max=100.0)
             loss = -(weights * log_prob).mean()
-            return loss, {
-                "actor_loss": float(loss.item()),
-                "adv": float(advantage.mean().item()),
-                "bc_log_prob": float(log_prob.mean().item()),
-                "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-                "std": float(dist.scale_diag.mean().item()),
+            metrics = {
+                "actor_loss": loss,
+                "adv": advantage.mean(),
+                "bc_log_prob": log_prob.mean(),
+                "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+                "std": dist.scale_diag.mean(),
             }
+            return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
         if self.config["agent"]["actor_loss"] != "ddpgbc":
             raise ValueError(f"Unsupported actor loss: {self.config['agent']['actor_loss']}")
@@ -180,26 +184,27 @@ class QRLAgent(BaseAgent):
         q_loss = -q.mean() / (q.abs().mean().detach() + 1e-6)
         bc_loss = -(self.config["agent"]["alpha"] * log_prob).mean()
         loss = q_loss + bc_loss
-        return loss, {
-            "actor_loss": float(loss.item()),
-            "q_loss": float(q_loss.item()),
-            "bc_loss": float(bc_loss.item()),
-            "q_mean": float(q.mean().item()),
-            "q_abs_mean": float(q.abs().mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+        metrics = {
+            "actor_loss": loss,
+            "q_loss": q_loss,
+            "bc_loss": bc_loss,
+            "q_mean": q.mean(),
+            "q_abs_mean": q.abs().mean(),
+            "bc_log_prob": log_prob.mean(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+            "std": dist.scale_diag.mean(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
     def update(self, batch: dict[str, Any]) -> dict[str, float]:
         batch = self.to_batch(batch)
         self.train()
-        value_loss, value_metrics = self.value_loss(batch)
+        value_loss, value_metrics = self.value_loss(batch, tensor_metrics=True)
         if "dynamics" in self.networks:
-            dynamics_loss, dynamics_metrics = self.dynamics_loss(batch)
+            dynamics_loss, dynamics_metrics = self.dynamics_loss(batch, tensor_metrics=True)
         else:
-            dynamics_loss, dynamics_metrics = torch.tensor(0.0, device=self.device), {}
-        actor_loss, actor_metrics = self.actor_loss(batch)
+            dynamics_loss, dynamics_metrics = batch["observations"].new_zeros(()), {}
+        actor_loss, actor_metrics = self.actor_loss(batch, tensor_metrics=True)
         total_loss = value_loss + dynamics_loss + actor_loss
 
         self.optimizers["agent"].zero_grad(set_to_none=True)
@@ -207,11 +212,11 @@ class QRLAgent(BaseAgent):
         self.optimizers["agent"].step()
         self.steps += 1
 
-        metrics = {"loss": float(total_loss.item())}
+        metrics = {"loss": total_loss}
         metrics.update({f"value/{key}": value for key, value in value_metrics.items()})
         metrics.update({f"actor/{key}": value for key, value in actor_metrics.items()})
         metrics.update({f"dynamics/{key}": value for key, value in dynamics_metrics.items()})
-        return metrics
+        return metrics_to_python(metrics)
 
     @torch.no_grad()
     def sample_actions(

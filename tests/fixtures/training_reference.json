@@ -1,0 +1,852 @@
+{
+  "commit": "68c81a4a971d8be1a136c276324e06942936ba4a",
+  "torch": "2.2.2",
+  "numpy": "1.26.4",
+  "cases": {
+    "gcbc": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": false
+      },
+      "agent": {
+        "name": "gcbc",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "const_std": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.0,
+        "value_p_trajgoal": 1.0,
+        "value_p_randomgoal": 0.0,
+        "value_geom_sample": false,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": true,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "gcivl": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "gcivl",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "tau": 0.005,
+        "expectile": 0.7,
+        "alpha": 10.0,
+        "const_std": true,
+        "layer_norm": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.2,
+        "value_p_trajgoal": 0.5,
+        "value_p_randomgoal": 0.3,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": true,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "gciql": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "gciql",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "tau": 0.005,
+        "expectile": 0.9,
+        "actor_loss": "ddpgbc",
+        "alpha": 0.3,
+        "const_std": true,
+        "layer_norm": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.2,
+        "value_p_trajgoal": 0.5,
+        "value_p_randomgoal": 0.3,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": true,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "gciql_awr_learned_std": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "gciql",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "tau": 0.005,
+        "expectile": 0.9,
+        "actor_loss": "awr",
+        "alpha": 0.3,
+        "const_std": false,
+        "layer_norm": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.2,
+        "value_p_trajgoal": 0.5,
+        "value_p_randomgoal": 0.3,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": true,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "gciql_ddpgbc_learned_std": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "gciql",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "tau": 0.005,
+        "expectile": 0.9,
+        "actor_loss": "ddpgbc",
+        "alpha": 0.3,
+        "const_std": false,
+        "layer_norm": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.2,
+        "value_p_trajgoal": 0.5,
+        "value_p_randomgoal": 0.3,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": true,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "hiql": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "hiql",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "tau": 0.005,
+        "expectile": 0.7,
+        "low_alpha": 3.0,
+        "high_alpha": 3.0,
+        "low_actor_rep_grad": false,
+        "const_std": true,
+        "layer_norm": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ],
+        "rep_dim": 10
+      },
+      "dataset": {
+        "type": "hgc",
+        "preprocess_frame_stack": true,
+        "subgoal_steps": 25,
+        "value_p_curgoal": 0.2,
+        "value_p_trajgoal": 0.5,
+        "value_p_randomgoal": 0.3,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": true,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "qrl": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "qrl",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "quasimetric_type": "iqe",
+        "latent_dim": 16,
+        "dim_per_component": 8,
+        "layer_norm": true,
+        "eps": 0.05,
+        "actor_loss": "ddpgbc",
+        "alpha": 0.003,
+        "const_std": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.0,
+        "value_p_trajgoal": 0.0,
+        "value_p_randomgoal": 1.0,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": false,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "qrl_awr_learned_std": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "qrl",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "quasimetric_type": "iqe",
+        "latent_dim": 16,
+        "dim_per_component": 8,
+        "layer_norm": true,
+        "eps": 0.05,
+        "actor_loss": "awr",
+        "alpha": 0.003,
+        "const_std": false
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.0,
+        "value_p_trajgoal": 0.0,
+        "value_p_randomgoal": 1.0,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": false,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "qrl_ddpgbc_learned_std": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "qrl",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "quasimetric_type": "iqe",
+        "latent_dim": 16,
+        "dim_per_component": 8,
+        "layer_norm": true,
+        "eps": 0.05,
+        "actor_loss": "ddpgbc",
+        "alpha": 0.003,
+        "const_std": false
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.0,
+        "value_p_trajgoal": 0.0,
+        "value_p_randomgoal": 1.0,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": false,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "qrl_mrn": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "qrl",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "quasimetric_type": "mrn",
+        "latent_dim": 16,
+        "dim_per_component": 8,
+        "layer_norm": true,
+        "eps": 0.05,
+        "actor_loss": "ddpgbc",
+        "alpha": 0.003,
+        "const_std": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.0,
+        "value_p_trajgoal": 0.0,
+        "value_p_randomgoal": 1.0,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": false,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "crl": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "crl",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "latent_dim": 512,
+        "layer_norm": true,
+        "actor_loss": "ddpgbc",
+        "alpha": 0.1,
+        "const_std": true
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.0,
+        "value_p_trajgoal": 1.0,
+        "value_p_randomgoal": 0.0,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": false,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "crl_awr_learned_std": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "crl",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "latent_dim": 512,
+        "layer_norm": true,
+        "actor_loss": "awr",
+        "alpha": 0.1,
+        "const_std": false
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.0,
+        "value_p_trajgoal": 1.0,
+        "value_p_randomgoal": 0.0,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": false,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    },
+    "crl_ddpgbc_learned_std": {
+      "seed": 0,
+      "env_name": "antmaze-large-navigate-v0",
+      "save_dir": "outputs",
+      "run_name": null,
+      "device": "cpu",
+      "logging": {
+        "use_wandb": false,
+        "project": "OfflineGCRL-Pytorch",
+        "group": "Debug"
+      },
+      "train": {
+        "train_steps": 1000000,
+        "log_interval": 5000,
+        "eval_interval": 100000,
+        "save_interval": 1000000
+      },
+      "eval": {
+        "num_tasks": null,
+        "num_episodes": 20,
+        "temperature": 0.0,
+        "gaussian": null,
+        "video_episodes": 0,
+        "video_frame_skip": 3,
+        "plot_value_map": true
+      },
+      "agent": {
+        "name": "crl",
+        "lr": 0.0003,
+        "batch_size": 1024,
+        "discount": 0.99,
+        "latent_dim": 512,
+        "layer_norm": true,
+        "actor_loss": "ddpgbc",
+        "alpha": 0.1,
+        "const_std": false
+      },
+      "model": {
+        "encoder": null,
+        "actor_hidden_dims": [
+          16,
+          16
+        ],
+        "value_hidden_dims": [
+          16,
+          16
+        ]
+      },
+      "dataset": {
+        "type": "gc",
+        "preprocess_frame_stack": true,
+        "value_p_curgoal": 0.0,
+        "value_p_trajgoal": 1.0,
+        "value_p_randomgoal": 0.0,
+        "value_geom_sample": true,
+        "actor_p_curgoal": 0.0,
+        "actor_p_trajgoal": 1.0,
+        "actor_p_randomgoal": 0.0,
+        "actor_geom_sample": false,
+        "gc_negative": false,
+        "p_aug": 0.0,
+        "frame_stack": null
+      }
+    }
+  },
+  "sha256": "e7b21e0175b23f95238c71ed0e3cb7414d104a568f896dcc8583ba3cea6465b9",
+  "scope": "Pristine upstream agents, CPU float32, initialization and three Adam/EMA updates; manual seed 123 before construction and 1000+step before each update"
+}

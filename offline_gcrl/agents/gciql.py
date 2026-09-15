@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from offline_gcrl.utils import metrics_to_python
 from offline_gcrl.agents.base import BaseAgent, make_concat_gc_encoder_factory
 from offline_gcrl.networks import GCActor, GCValueNet, TwinGCValue
 from offline_gcrl.utils import freeze_parameters, soft_update
@@ -58,35 +59,37 @@ class GCIQLAgent(BaseAgent):
         weight = torch.where(advantage >= 0, expectile, 1.0 - expectile)
         return weight * diff.square()
 
-    def value_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def value_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         with torch.no_grad():
             q1, q2 = self.networks["target_critic"](batch["observations"], batch["value_goals"], batch["actions"])
             q = torch.minimum(q1, q2)
         v = self.networks["value"](batch["observations"], batch["value_goals"])
         loss = self.expectile_loss(q - v, q - v, self.config["agent"]["expectile"]).mean()
-        return loss, {
-            "value_loss": float(loss.item()),
-            "v_mean": float(v.mean().item()),
-            "v_max": float(v.max().item()),
-            "v_min": float(v.min().item()),
+        metrics = {
+            "value_loss": loss,
+            "v_mean": v.mean(),
+            "v_max": v.max(),
+            "v_min": v.min(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
-    def critic_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def critic_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         with torch.no_grad():
             next_v = self.networks["value"](batch["next_observations"], batch["value_goals"])
             target_q = batch["rewards"] + self.config["agent"]["discount"] * batch["masks"] * next_v
         q1, q2 = self.networks["critic"](batch["observations"], batch["value_goals"], batch["actions"])
         loss = ((q1 - target_q).square() + (q2 - target_q).square()).mean()
-        return loss, {
-            "critic_loss": float(loss.item()),
-            "q_mean": float(target_q.mean().item()),
-            "q_max": float(target_q.max().item()),
-            "q_min": float(target_q.min().item()),
+        metrics = {
+            "critic_loss": loss,
+            "q_mean": target_q.mean(),
+            "q_max": target_q.max(),
+            "q_min": target_q.min(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
-    def actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def actor_loss(self, batch: dict[str, torch.Tensor], *, tensor_metrics: bool = False) -> tuple[torch.Tensor, dict[str, float | torch.Tensor]]:
         actor_loss_type = self.config["agent"]["actor_loss"]
-        dist = self.networks["actor"](batch["observations"], batch["actor_goals"])
+        dist = self.networks["actor"](batch["observations"], batch["actor_goals"], validate_args=False if tensor_metrics else None)
         log_prob = dist.log_prob(batch["actions"])
 
         if actor_loss_type == "awr":
@@ -96,13 +99,14 @@ class GCIQLAgent(BaseAgent):
                 advantage = torch.minimum(q1, q2) - v
                 weights = torch.exp(advantage * self.config["agent"]["alpha"]).clamp(max=100.0)
             loss = -(weights * log_prob).mean()
-            return loss, {
-                "actor_loss": float(loss.item()),
-                "adv": float(advantage.mean().item()),
-                "bc_log_prob": float(log_prob.mean().item()),
-                "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-                "std": float(dist.scale_diag.mean().item()),
+            metrics = {
+                "actor_loss": loss,
+                "adv": advantage.mean(),
+                "bc_log_prob": log_prob.mean(),
+                "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+                "std": dist.scale_diag.mean(),
             }
+            return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
         if actor_loss_type != "ddpgbc":
             raise ValueError(f"Unsupported actor loss: {actor_loss_type}")
@@ -114,23 +118,24 @@ class GCIQLAgent(BaseAgent):
         q_loss = -q.mean() / (q.abs().mean().detach() + 1e-6)
         bc_loss = -(self.config["agent"]["alpha"] * log_prob).mean()
         loss = q_loss + bc_loss
-        return loss, {
-            "actor_loss": float(loss.item()),
-            "q_loss": float(q_loss.item()),
-            "bc_loss": float(bc_loss.item()),
-            "q_mean": float(q.mean().item()),
-            "q_abs_mean": float(q.abs().mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+        metrics = {
+            "actor_loss": loss,
+            "q_loss": q_loss,
+            "bc_loss": bc_loss,
+            "q_mean": q.mean(),
+            "q_abs_mean": q.abs().mean(),
+            "bc_log_prob": log_prob.mean(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+            "std": dist.scale_diag.mean(),
         }
+        return loss, metrics if tensor_metrics else metrics_to_python(metrics)
 
     def update(self, batch: dict[str, Any]) -> dict[str, float]:
         batch = self.to_batch(batch)
         self.train()
-        value_loss, value_metrics = self.value_loss(batch)
-        critic_loss, critic_metrics = self.critic_loss(batch)
-        actor_loss, actor_metrics = self.actor_loss(batch)
+        value_loss, value_metrics = self.value_loss(batch, tensor_metrics=True)
+        critic_loss, critic_metrics = self.critic_loss(batch, tensor_metrics=True)
+        actor_loss, actor_metrics = self.actor_loss(batch, tensor_metrics=True)
         total_loss = value_loss + critic_loss + actor_loss
 
         self.optimizers["agent"].zero_grad(set_to_none=True)
@@ -139,11 +144,11 @@ class GCIQLAgent(BaseAgent):
         soft_update(self.networks["target_critic"], self.networks["critic"], self.config["agent"]["tau"])
         self.steps += 1
 
-        metrics = {"loss": float(total_loss.item())}
+        metrics = {"loss": total_loss}
         metrics.update({f"value/{key}": value for key, value in value_metrics.items()})
         metrics.update({f"critic/{key}": value for key, value in critic_metrics.items()})
         metrics.update({f"actor/{key}": value for key, value in actor_metrics.items()})
-        return metrics
+        return metrics_to_python(metrics)
 
     @torch.no_grad()
     def sample_actions(

@@ -5,6 +5,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from offline_gcrl.utils import metrics_to_python
 from offline_gcrl.agents.base import BaseAgent, make_concat_gc_encoder_factory
 from offline_gcrl.networks import GCActor
 
@@ -34,7 +35,7 @@ class GCBCAgent(BaseAgent):
     def update(self, batch: dict[str, Any]) -> dict[str, float]:
         batch = self.to_batch(batch)
         self.train()
-        dist = self.networks["actor"](batch["observations"], batch["actor_goals"])
+        dist = self.networks["actor"](batch["observations"], batch["actor_goals"], validate_args=False)
         log_prob = dist.log_prob(batch["actions"])
         loss = -log_prob.mean()
 
@@ -44,13 +45,13 @@ class GCBCAgent(BaseAgent):
         self.steps += 1
 
         metrics = {
-            "loss": float(loss.item()),
-            "actor_loss": float(loss.item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+            "loss": loss,
+            "actor_loss": loss,
+            "bc_log_prob": log_prob.mean(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean(),
+            "std": dist.scale_diag.mean(),
         }
-        return metrics
+        return metrics_to_python(metrics)
 
     @torch.no_grad()
     def sample_actions(

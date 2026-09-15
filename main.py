@@ -19,6 +19,7 @@ from offline_gcrl.dataset import build_dataset
 from offline_gcrl.envs import evaluate, make_ogbench_env_and_datasets
 from offline_gcrl.evaluation import plot_value_function_grid
 from offline_gcrl.utils import CSVLogger, average_metrics, set_seed
+from offline_gcrl.parallel_evaluation import SeededEpisodes, evaluate_parallel, validate_parallel_config
 
 
 DEFAULT_VISUAL_ENCODER = "impala"
@@ -77,6 +78,7 @@ def resolve_device(config: dict) -> torch.device:
 def run_training(config: dict) -> Path:
     set_seed(config["seed"])
     configure_visual_encoder(config)
+    num_eval_envs, _ = validate_parallel_config(config)
     run_name = config.get("run_name") or make_run_name(config)
     run_dir = Path(config.get("save_dir", "outputs")) / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -132,31 +134,46 @@ def run_training(config: dict) -> Path:
             if wandb is not None:
                 wandb.log(row, step=step)
 
-        if step % train_cfg["eval_interval"] == 0:
+        if train_cfg["eval_interval"] and step % train_cfg["eval_interval"] == 0:
             task_infos = getattr(getattr(env, "unwrapped", env), "task_infos", getattr(env, "task_infos", []))
             num_tasks = eval_cfg.get("num_tasks") or len(task_infos) or 1
             task_ids = list(range(1, num_tasks + 1))
             eval_row = {}
             overall_success = []
+            parallel_stats = None
+            if num_eval_envs > 1:
+                parallel_stats = evaluate_parallel(agent, config, task_infos)["task_stats"]
             task_iterator = tqdm(
                 task_ids,
                 dynamic_ncols=True,
                 leave=True,
             )
             for task_id in task_iterator:
-                stats, _, _ = evaluate(
-                    agent,
-                    env,
-                    task_id=task_id if task_infos else None,
-                    config=config,
-                    num_eval_episodes=eval_cfg["num_episodes"],
-                    num_video_episodes=eval_cfg.get("video_episodes", 0),
-                    video_frame_skip=eval_cfg.get("video_frame_skip", 3),
-                    eval_temperature=eval_cfg.get("temperature", 0.0),
-                    eval_gaussian=eval_cfg.get("gaussian"),
-                    show_progress=True,
-                    progress_desc=f"Task {task_id} episodes",
-                )
+                if parallel_stats is not None:
+                    stats = parallel_stats[str(task_id)]
+                else:
+                    evaluation_env = env
+                    if "seed" in eval_cfg:
+                        seeds = [eval_cfg["seed"] + (task_id - 1) * eval_cfg["num_episodes"] + i
+                                 for i in range(eval_cfg["num_episodes"])]
+                        video_episodes = eval_cfg.get("video_episodes", 0)
+                        seeds += [eval_cfg["seed"] + num_tasks * eval_cfg["num_episodes"]
+                                  + (task_id - 1) * video_episodes + i
+                                  for i in range(video_episodes)]
+                        evaluation_env = SeededEpisodes(env, seeds)
+                    stats, _, _ = evaluate(
+                        agent,
+                        evaluation_env,
+                        task_id=task_id if task_infos else None,
+                        config=config,
+                        num_eval_episodes=eval_cfg["num_episodes"],
+                        num_video_episodes=eval_cfg.get("video_episodes", 0),
+                        video_frame_skip=eval_cfg.get("video_frame_skip", 3),
+                        eval_temperature=eval_cfg.get("temperature", 0.0),
+                        eval_gaussian=eval_cfg.get("gaussian"),
+                        show_progress=True,
+                        progress_desc=f"Task {task_id} episodes",
+                    )
                 if "success" in stats:
                     overall_success.append(stats["success"])
                     eval_row[f"task{task_id}_success_rate"] = float(stats["success"])

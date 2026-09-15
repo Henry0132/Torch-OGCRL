@@ -16,6 +16,7 @@ train:
   save_interval: 1000000
 
 eval:
+  num_envs: 1
   num_tasks: null
   num_episodes: 20
   temperature: 0.0
