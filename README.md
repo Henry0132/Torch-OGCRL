@@ -4,7 +4,7 @@
 
 The design goal is not "put five paper names behind one flag." The goal is to keep the parts that truly should be shared shared, while preserving the algorithm-specific details that actually matter for reproduction:
 
-- `GCBC`, `GCIQL`, `CRL`, and `QRL` share a flat goal-conditioned batch schema.
+- `GCBC`, `GCIVL`, `GCIQL`, `CRL`, and `QRL` share a flat goal-conditioned batch schema.
 - `HIQL` needs a different hierarchical batch schema and should not be force-fit into the same training target contract.
 - OGBench reproduction depends as much on goal sampling and task evaluation semantics as it does on the agent loss itself.
 
@@ -18,6 +18,29 @@ This codebase currently provides:
 - Agent implementations for `GCBC`, `GCIVL`, `GCIQL`, `HIQL`, `QRL`, and `CRL`.
 
 The current scope is continuous-control first. Discrete-action support is intentionally left out of the first cut because it adds branching in several agents but is not required for the main OGBench offline GCRL setting.
+
+## Reference and benchmark settings
+
+The six continuous-action implementations target OGBench v1.2.1, commit
+`1d4140997f60c52c6fb0702ec100dc988b18c548`. The optional release profiles apply
+the official task-specific arguments to each algorithm's YAML before explicit
+CLI overrides.
+
+```bash
+python main.py --config configs/gciql.yaml --official env_name=pointmaze-medium-navigate-v0
+```
+
+The profile covers all 82 continuous-control environments in the release,
+including the visual training budgets and encoders. It enables checkpoint
+saving and the release evaluation schedule. The resolved config is saved with
+each run. The default PointMaze seed-0 budget is 1,000,000 updates with 50
+episodes per evaluation task.
+
+See [reproduction and verification](docs/reproduction.md) for parameter
+mapping tests against the actual JAX source, measured training throughput,
+remaining numerical limitations and benchmark status. Full-budget benchmark
+reproduction remains pending. Old single-head GCIVL and separate-encoder
+visual twin checkpoints require their original code version.
 
 ## Installation
 
@@ -138,5 +161,5 @@ offline_gcrl/
 ## Roadmap
 
 - Add experiment manifests for standard OGBench sweeps.
-- Add unit tests for relabeling invariants and value-shape contracts.
-- Add checkpoint resume tooling and benchmark result tables.
+- Extend state and visual numerical reference coverage.
+- Add checkpoint resume tooling and complete full-budget benchmark runs.
