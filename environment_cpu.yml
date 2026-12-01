@@ -5,12 +5,17 @@ channels:
 dependencies:
   - python=3.9
   - numpy=1.26.4
-  - gymnasium=0.29
-  - pyyaml=6.0
+  - pyyaml=6.0.2
   - tqdm>=4.66
   - pip>=24
+  - setuptools>=68
+  - wheel
   - pip:
-      # On macOS, the standard PyTorch wheel can use Apple's MPS backend if available.
+      # CPU wheels for Linux; the standard macOS wheel can use MPS.
+      - --extra-index-url https://download.pytorch.org/whl/cpu
       - torch==2.2.2
       - torchvision==0.17.2
+      - gymnasium[mujoco]==1.1.1
+      - mujoco==3.1.6
+      - dm_control==1.0.20
       - ogbench==1.2.1

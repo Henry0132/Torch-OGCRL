@@ -42,7 +42,7 @@ class BaseAgent(ABC):
         self.networks.eval()
 
     def to_batch(self, batch: dict[str, Any]) -> dict[str, Any]:
-        return to_device(batch, self.device)
+        return to_device(batch, self.device, non_blocking=True)
 
     def finalize_setup(self, example_batch: dict[str, Any]) -> None:
         observations = torch.as_tensor(example_batch["observations"], device=self.device)
@@ -84,8 +84,13 @@ class BaseAgent(ABC):
                 self.optimizers[key].load_state_dict(optimizer_state)
         self.steps = state_dict.get("steps", 0)
 
-    @abstractmethod
     def update(self, batch: dict[str, Any]) -> dict[str, float]:
+        """One update, with Python scalars for interactive and existing callers."""
+        metrics = self.update_tensors(batch)
+        return dict(zip(metrics, torch.stack(list(metrics.values())).tolist()))
+
+    @abstractmethod
+    def update_tensors(self, batch: dict[str, Any]) -> dict[str, torch.Tensor]:
         raise NotImplementedError
 
     @abstractmethod

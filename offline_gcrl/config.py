@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -32,12 +33,26 @@ def apply_overrides(config: dict[str, Any], overrides: list[str]) -> dict[str, A
     return merged
 
 
-def load_config(path: str | Path, overrides: list[str] | None = None) -> dict[str, Any]:
+def load_config(path: str | Path, overrides: list[str] | None = None, *, official: bool = False) -> dict[str, Any]:
     path = Path(path)
     with path.open("r", encoding="utf-8") as handle:
         config = yaml.safe_load(handle)
     if not isinstance(config, dict):
         raise ValueError(f"Config file must contain a mapping, got: {path}")
+    if official:
+        selected = apply_overrides(config, overrides or [])
+        env, agent = selected["env_name"], selected["agent"]["name"]
+        table_path = files("offline_gcrl").joinpath("ogbench_v1.2.1.yaml")
+        table = yaml.safe_load(table_path.read_text(encoding="utf-8"))
+        profile = table["profiles"][table["environments"][env]]
+        defaults = {
+            "train.save_checkpoints": True, "train.eval_at_start": True,
+            "train.record_timing": True, "eval.device": "cpu", "eval.plot_value_map": False,
+            "eval.num_tasks": None, "eval.video_episodes": 0, "eval.seed": None,
+        }
+        settings = {**defaults, **profile["common"], **profile["agents"].get(agent, {})}
+        for key, value in settings.items():
+            _set_nested(config, key, value)
     return apply_overrides(config, overrides or [])
 
 

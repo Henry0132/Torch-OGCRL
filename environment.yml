@@ -10,15 +10,14 @@ dependencies:
   - wheel
   - pip:
       # PyTorch CUDA 12.1 wheels for Linux.
-      # If you want a CPU-only environment, remove the next line and keep the
-      # torch/torchvision pins below to install the default CPU wheels.
+      # Use environment_cpu.yml for CPU wheels.
       - --extra-index-url https://download.pytorch.org/whl/cu121
       - torch==2.2.2
       - torchvision==0.17.2
       - numpy==1.26.4
-      - gymnasium[mujoco]==0.29.1
-      - mujoco>=3.1.6
-      - dm_control>=1.0.20
+      - gymnasium[mujoco]==1.1.1
+      - mujoco==3.1.6
+      - dm_control==1.0.20
       - PyYAML==6.0.2
       - tqdm>=4.66
       - ogbench==1.2.1

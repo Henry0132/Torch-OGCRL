@@ -87,6 +87,22 @@ def make_ogbench_env_and_datasets(dataset_name: str, frame_stack: int | None = N
     return env, train_dataset, val_dataset
 
 
+def reset_task(env: gymnasium.Env, task_id: int | None, render_goal: bool, seed: int | None = None):
+    options = {"task_id": task_id, "render_goal": render_goal}
+    if seed is None:
+        return env.reset(options=options)
+    # OGBench draws XY noise from global NumPy, poses from the environment
+    # generator, and goal-stabilization actions from the action space.
+    sampling_state = np.random.get_state()
+    try:
+        np.random.seed(seed)
+        env.unwrapped.np_random = np.random.default_rng(seed)
+        env.action_space.seed(seed)
+        return env.reset(options=options)
+    finally:
+        np.random.set_state(sampling_state)
+
+
 def evaluate(
     agent: Any,
     env: gymnasium.Env,
@@ -117,7 +133,10 @@ def evaluate(
     for episode_idx in episode_iterator:
         trajectory = defaultdict(list)
         should_render = episode_idx >= num_eval_episodes
-        observation, info = env.reset(options={"task_id": task_id, "render_goal": should_render})
+        seed = config["eval"].get("seed")
+        if seed is not None:
+            seed = int(np.random.SeedSequence([seed, task_id or 0, episode_idx]).generate_state(1)[0])
+        observation, info = reset_task(env, task_id, should_render, seed)
         goal = info.get("goal")
         goal_frame = info.get("goal_rendered")
         done = False

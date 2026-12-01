@@ -6,6 +6,8 @@ from typing import Any
 import numpy as np
 import torch
 
+from offline_gcrl.envs import reset_task
+
 
 def draw_maze(env: Any, ax=None):
     """Draw OGBench maze walls on a Matplotlib axes."""
@@ -89,8 +91,8 @@ def _compute_agent_values(
             return _to_numpy_1d(torch.minimum(q1, q2)), "Q(s,pi(s,g),g)"
 
         if agent_name == "gcivl":
-            v = agent.networks["value"](obs_t, goal_t)
-            return _to_numpy_1d(v), "V(s,g)"
+            v1, v2 = agent.networks["value"](obs_t, goal_t)
+            return _to_numpy_1d((v1 + v2) / 2), "V(s,g)"
 
     raise ValueError(f"Unsupported agent_name: {agent_name}")
 
@@ -110,11 +112,12 @@ def plot_value_function_grid(
     grid_size: int = 100,
     output_path: str | Path = "value_function",
     draw_maze_flag: bool = True,
+    seed: int | None = None,
 ) -> None:
     import matplotlib.pyplot as plt
     from mpl_toolkits.axes_grid1 import make_axes_locatable
 
-    _, info = env.reset(options={"task_id": task_id, "render_goal": False})
+    _, info = reset_task(env, task_id, False, seed)
     goal = info.get("goal")
     if goal is None:
         raise ValueError("Environment did not return goal information.")

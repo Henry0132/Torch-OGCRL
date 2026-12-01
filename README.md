@@ -1,10 +1,10 @@
-# OfflineGCRL-Pytorch
+# Torch-OGCRL
 
-`OfflineGCRL-Pytorch` is a PyTorch-first codebase for offline goal-conditioned reinforcement learning on [OGBench](https://github.com/seohongpark/ogbench).
+`Torch-OGCRL` is a PyTorch-first codebase for offline goal-conditioned reinforcement learning on [OGBench](https://github.com/seohongpark/ogbench).
 
 The design goal is not "put five paper names behind one flag." The goal is to keep the parts that truly should be shared shared, while preserving the algorithm-specific details that actually matter for reproduction:
 
-- `GCBC`, `GCIQL`, `CRL`, and `QRL` share a flat goal-conditioned batch schema.
+- `GCBC`, `GCIVL`, `GCIQL`, `CRL`, and `QRL` share a flat goal-conditioned batch schema.
 - `HIQL` needs a different hierarchical batch schema and should not be force-fit into the same training target contract.
 - OGBench reproduction depends as much on goal sampling and task evaluation semantics as it does on the agent loss itself.
 
@@ -19,9 +19,34 @@ This codebase currently provides:
 
 The current scope is continuous-control first. Discrete-action support is intentionally left out of the first cut because it adds branching in several agents but is not required for the main OGBench offline GCRL setting.
 
+## Reference and benchmark settings
+
+The six continuous-action implementations have been source-aligned with OGBench
+v1.2.1, commit `1d4140997f60c52c6fb0702ec100dc988b18c548`. The optional release
+profiles apply the official task-specific arguments to each algorithm's YAML
+before explicit CLI overrides.
+
+```bash
+python main.py --config configs/gciql.yaml --official env_name=pointmaze-medium-navigate-v0
+```
+
+The profile covers all 82 continuous-control environments in the release,
+including the visual training budgets and encoders. It enables checkpoint
+saving and the release evaluation schedule. The resolved config is saved with
+each run. The default PointMaze seed-0 budget is 1,000,000 updates with 50
+episodes per evaluation task.
+
+See [reproduction and verification](docs/reproduction.md) for parameter
+mapping tests against the actual JAX source, measured training throughput,
+remaining numerical limitations and benchmark status. Limited cross-framework
+numerical validation is complete; some strict elementwise comparisons still
+fail. Full million-update, multi-seed benchmark reproduction remains pending.
+Old single-head GCIVL and separate-encoder visual twin checkpoints require
+their original code version.
+
 ## Installation
 
-There are two supported workflows.
+The tested runtime is Python 3.9 on Linux. There are two supported installation workflows.
 
 ### Option 1: Repo-local development with Conda
 
@@ -44,9 +69,10 @@ Notes:
 
 - `environment.yml` is OGBench-focused and does not include old D4RL or CleanDiffuser-specific dependencies.
 - The environment is intentionally pip-heavy: Conda provides the base Python environment, and most runtime packages are installed through pip.
-- If you want CPU-only PyTorch wheels, remove the `--extra-index-url https://download.pytorch.org/whl/cu121` line from `environment.yml` before creating the environment.
+- For CPU wheels, use `conda env create -f environment_cpu.yml`. On CPU, set `device=cpu`. On macOS, `device=mps` can be used if available; this backend has not been validated here.
+- The runtime uses the validated OGBench 1.2.1, Gymnasium 1.1.1, MuJoCo 3.1.6 and dm_control 1.0.20 versions.
 
-### Option 2: Editable package install
+### Option 2: Package install
 
 If you want to install this repo as a package and use the console entry point, run:
 
@@ -60,7 +86,18 @@ Optional extras:
 pip install -e .[wandb,dev]
 ```
 
-This installs the runtime dependencies declared in `pyproject.toml` and exposes the `offline-gcrl-train` command.
+This installs the runtime dependencies declared in `pyproject.toml` and exposes
+the `offline-gcrl-train` command. A regular (non-editable) install with
+`pip install .` also works. The release profile used by `--official` is bundled
+with the package. From outside the repository, supply the path to your
+algorithm YAML explicitly:
+
+```bash
+offline-gcrl-train --config /path/to/configs/gciql.yaml --official env_name=pointmaze-medium-navigate-v0
+```
+
+Value-map rendering requires Matplotlib, which can be installed separately.
+Set `eval.plot_value_map=false` to disable it.
 
 ## Quick Start
 
@@ -138,5 +175,5 @@ offline_gcrl/
 ## Roadmap
 
 - Add experiment manifests for standard OGBench sweeps.
-- Add unit tests for relabeling invariants and value-shape contracts.
-- Add checkpoint resume tooling and benchmark result tables.
+- Extend state and visual numerical reference coverage.
+- Add checkpoint resume tooling and complete full-budget benchmark runs.

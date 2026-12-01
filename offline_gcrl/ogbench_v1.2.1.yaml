@@ -1,0 +1,682 @@
+# From OGBench v1.2.1 impls/hyperparameters.sh (1d4140997f60c52c6fb0702ec100dc988b18c548).
+profiles:
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      agent.alpha: 0.3
+      agent.discount: 0.995
+    qrl:
+      agent.alpha: 0.003
+      agent.discount: 0.995
+    crl:
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.3
+      agent.discount: 0.995
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.003
+      agent.discount: 0.995
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.alpha: 10.0
+    gciql:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.alpha: 0.01
+    qrl:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.alpha: 0.001
+    crl:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.alpha: 0.003
+    hiql:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.high_alpha: 10.0
+      agent.low_alpha: 10.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 0.3
+    qrl:
+      agent.alpha: 0.003
+    crl:
+      agent.alpha: 0.1
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.3
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.003
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 0.1
+    qrl:
+      agent.alpha: 0.003
+    crl:
+      agent.alpha: 0.3
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.003
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.3
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 0.03
+    qrl:
+      agent.alpha: 0.03
+    crl:
+      agent.alpha: 0.1
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 10
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 1.0
+    qrl:
+      agent.alpha: 0.3
+    crl:
+      agent.alpha: 3.0
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 10
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    qrl:
+      agent.alpha: 0.001
+      agent.discount: 0.995
+    crl:
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 100
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.001
+      agent.discount: 0.995
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 100
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      agent.alpha: 0.003
+      agent.discount: 0.995
+    qrl:
+      agent.alpha: 0.0003
+      agent.discount: 0.995
+    crl:
+      agent.alpha: 0.03
+      agent.discount: 0.995
+    hiql:
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.003
+      agent.discount: 0.995
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.0003
+      agent.discount: 0.995
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.03
+      agent.discount: 0.995
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 0.003
+    qrl:
+      agent.alpha: 0.0003
+    crl:
+      agent.alpha: 0.03
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    eval.num_episodes: 50
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.003
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.0003
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.03
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.high_alpha: 3.0
+      agent.low_alpha: 3.0
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      agent.alpha: 0.3
+      agent.discount: 0.995
+    qrl:
+      agent.alpha: 0.003
+      agent.discount: 0.995
+    crl:
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.3
+      agent.discount: 0.995
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.003
+      agent.discount: 0.995
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.alpha: 10.0
+    gciql:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.alpha: 0.01
+    qrl:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.alpha: 0.001
+    crl:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.alpha: 0.003
+    hiql:
+      dataset.actor_p_randomgoal: 1.0
+      dataset.actor_p_trajgoal: 0.0
+      agent.high_alpha: 10.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 10.0
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      eval.device: null
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 0.3
+    qrl:
+      eval.device: null
+      agent.alpha: 0.003
+    crl:
+      agent.alpha: 0.1
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.3
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.003
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 0.3
+    qrl:
+      agent.alpha: 0.003
+    crl:
+      agent.alpha: 0.1
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+    dataset.p_aug: 0.5
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 0.03
+    qrl:
+      agent.alpha: 0.03
+    crl:
+      agent.alpha: 0.1
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 10
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+    dataset.p_aug: 0.5
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+    gciql:
+      agent.alpha: 1.0
+    qrl:
+      agent.alpha: 0.3
+    crl:
+      agent.alpha: 3.0
+    hiql:
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 10
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    qrl:
+      agent.alpha: 0.001
+      agent.discount: 0.995
+    crl:
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 100
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    eval.device: null
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    qrl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.001
+      agent.discount: 0.995
+    crl:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      dataset.actor_p_randomgoal: 0.5
+      dataset.actor_p_trajgoal: 0.5
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 100
+- common:
+    train.train_steps: 500000
+    eval.num_episodes: 50
+    agent.batch_size: 256
+    model.encoder: impala_small
+  agents:
+    gcivl:
+      eval.device: null
+      agent.alpha: 10.0
+      agent.discount: 0.995
+    gciql:
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    qrl:
+      eval.device: null
+      agent.alpha: 0.001
+      agent.discount: 0.995
+    crl:
+      agent.alpha: 0.1
+      agent.discount: 0.995
+    hiql:
+      agent.discount: 0.995
+      agent.high_alpha: 3.0
+      agent.low_actor_rep_grad: true
+      agent.low_alpha: 3.0
+      dataset.subgoal_steps: 100
+environments:
+  antmaze-giant-navigate-v0: 0
+  antmaze-giant-stitch-v0: 1
+  antmaze-large-explore-v0: 2
+  antmaze-large-navigate-v0: 3
+  antmaze-large-stitch-v0: 4
+  antmaze-medium-explore-v0: 2
+  antmaze-medium-navigate-v0: 3
+  antmaze-medium-stitch-v0: 4
+  antmaze-teleport-explore-v0: 2
+  antmaze-teleport-navigate-v0: 3
+  antmaze-teleport-stitch-v0: 4
+  antsoccer-arena-navigate-v0: 5
+  antsoccer-arena-stitch-v0: 6
+  antsoccer-medium-navigate-v0: 5
+  antsoccer-medium-stitch-v0: 6
+  cube-double-noisy-v0: 7
+  cube-double-play-v0: 8
+  cube-quadruple-noisy-v0: 7
+  cube-quadruple-play-v0: 8
+  cube-single-noisy-v0: 7
+  cube-single-play-v0: 8
+  cube-triple-noisy-v0: 7
+  cube-triple-play-v0: 8
+  humanoidmaze-giant-navigate-v0: 9
+  humanoidmaze-giant-stitch-v0: 10
+  humanoidmaze-large-navigate-v0: 9
+  humanoidmaze-large-stitch-v0: 10
+  humanoidmaze-medium-navigate-v0: 9
+  humanoidmaze-medium-stitch-v0: 10
+  pointmaze-giant-navigate-v0: 11
+  pointmaze-giant-stitch-v0: 12
+  pointmaze-large-navigate-v0: 13
+  pointmaze-large-stitch-v0: 14
+  pointmaze-medium-navigate-v0: 13
+  pointmaze-medium-stitch-v0: 14
+  pointmaze-teleport-navigate-v0: 13
+  pointmaze-teleport-stitch-v0: 14
+  puzzle-3x3-noisy-v0: 7
+  puzzle-3x3-play-v0: 8
+  puzzle-4x4-noisy-v0: 7
+  puzzle-4x4-play-v0: 8
+  puzzle-4x5-noisy-v0: 7
+  puzzle-4x5-play-v0: 8
+  puzzle-4x6-noisy-v0: 7
+  puzzle-4x6-play-v0: 8
+  scene-noisy-v0: 7
+  scene-play-v0: 8
+  visual-antmaze-giant-navigate-v0: 15
+  visual-antmaze-giant-stitch-v0: 16
+  visual-antmaze-large-explore-v0: 17
+  visual-antmaze-large-navigate-v0: 18
+  visual-antmaze-large-stitch-v0: 19
+  visual-antmaze-medium-explore-v0: 17
+  visual-antmaze-medium-navigate-v0: 18
+  visual-antmaze-medium-stitch-v0: 19
+  visual-antmaze-teleport-explore-v0: 17
+  visual-antmaze-teleport-navigate-v0: 20
+  visual-antmaze-teleport-stitch-v0: 19
+  visual-cube-double-noisy-v0: 21
+  visual-cube-double-play-v0: 22
+  visual-cube-quadruple-noisy-v0: 21
+  visual-cube-quadruple-play-v0: 22
+  visual-cube-single-noisy-v0: 21
+  visual-cube-single-play-v0: 22
+  visual-cube-triple-noisy-v0: 21
+  visual-cube-triple-play-v0: 22
+  visual-humanoidmaze-giant-navigate-v0: 23
+  visual-humanoidmaze-giant-stitch-v0: 24
+  visual-humanoidmaze-large-navigate-v0: 25
+  visual-humanoidmaze-large-stitch-v0: 24
+  visual-humanoidmaze-medium-navigate-v0: 25
+  visual-humanoidmaze-medium-stitch-v0: 24
+  visual-puzzle-3x3-noisy-v0: 21
+  visual-puzzle-3x3-play-v0: 22
+  visual-puzzle-4x4-noisy-v0: 21
+  visual-puzzle-4x4-play-v0: 22
+  visual-puzzle-4x5-noisy-v0: 21
+  visual-puzzle-4x5-play-v0: 22
+  visual-puzzle-4x6-noisy-v0: 21
+  visual-puzzle-4x6-play-v0: 22
+  visual-scene-noisy-v0: 21
+  visual-scene-play-v0: 22

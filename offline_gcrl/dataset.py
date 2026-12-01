@@ -130,7 +130,7 @@ class GCDataset:
         batch["masks"] = 1.0 - successes
         batch["rewards"] = successes - (1.0 if dataset_cfg["gc_negative"] else 0.0)
 
-        if dataset_cfg.get("p_aug") and not evaluation and np.random.rand() < dataset_cfg["p_aug"]:
+        if dataset_cfg.get("p_aug") is not None and not evaluation and np.random.rand() < dataset_cfg["p_aug"]:
             self.augment(batch, ["observations", "next_observations", "value_goals", "actor_goals"])
 
         return batch
@@ -171,11 +171,10 @@ class GCDataset:
 
     def augment(self, batch: dict[str, np.ndarray], keys: list[str], padding: int = 3) -> None:
         sample = batch[keys[0]]
-        if sample.ndim != 4:
-            return
         crop_offsets = np.random.randint(0, 2 * padding + 1, size=(len(sample), 2))
         for key in keys:
-            batch[key] = _random_crop(batch[key], crop_offsets, padding=padding)
+            if batch[key].ndim == 4:
+                batch[key] = _random_crop(batch[key], crop_offsets, padding=padding)
 
     def get_observations(self, indices: np.ndarray) -> np.ndarray:
         frame_stack = self.config["dataset"].get("frame_stack")
@@ -250,7 +249,7 @@ class HGCDataset(GCDataset):
         batch["high_actor_goals"] = self.get_observations(high_goal_indices)
         batch["high_actor_targets"] = self.get_observations(high_target_indices)
 
-        if dataset_cfg.get("p_aug") and not evaluation and np.random.rand() < dataset_cfg["p_aug"]:
+        if dataset_cfg.get("p_aug") is not None and not evaluation and np.random.rand() < dataset_cfg["p_aug"]:
             self.augment(
                 batch,
                 [

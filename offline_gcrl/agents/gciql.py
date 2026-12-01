@@ -8,7 +8,7 @@ import torch
 
 from offline_gcrl.agents.base import BaseAgent, make_concat_gc_encoder_factory
 from offline_gcrl.networks import GCActor, GCValueNet, TwinGCValue
-from offline_gcrl.utils import freeze_parameters, soft_update
+from offline_gcrl.utils import clip_action, freeze_parameters, soft_update
 
 
 class GCIQLAgent(BaseAgent):
@@ -58,33 +58,33 @@ class GCIQLAgent(BaseAgent):
         weight = torch.where(advantage >= 0, expectile, 1.0 - expectile)
         return weight * diff.square()
 
-    def value_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def value_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         with torch.no_grad():
             q1, q2 = self.networks["target_critic"](batch["observations"], batch["value_goals"], batch["actions"])
             q = torch.minimum(q1, q2)
         v = self.networks["value"](batch["observations"], batch["value_goals"])
         loss = self.expectile_loss(q - v, q - v, self.config["agent"]["expectile"]).mean()
         return loss, {
-            "value_loss": float(loss.item()),
-            "v_mean": float(v.mean().item()),
-            "v_max": float(v.max().item()),
-            "v_min": float(v.min().item()),
+            "value_loss": loss.detach(),
+            "v_mean": v.mean().detach(),
+            "v_max": v.max().detach(),
+            "v_min": v.min().detach(),
         }
 
-    def critic_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def critic_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         with torch.no_grad():
             next_v = self.networks["value"](batch["next_observations"], batch["value_goals"])
             target_q = batch["rewards"] + self.config["agent"]["discount"] * batch["masks"] * next_v
         q1, q2 = self.networks["critic"](batch["observations"], batch["value_goals"], batch["actions"])
         loss = ((q1 - target_q).square() + (q2 - target_q).square()).mean()
         return loss, {
-            "critic_loss": float(loss.item()),
-            "q_mean": float(target_q.mean().item()),
-            "q_max": float(target_q.max().item()),
-            "q_min": float(target_q.min().item()),
+            "critic_loss": loss.detach(),
+            "q_mean": target_q.mean().detach(),
+            "q_max": target_q.max().detach(),
+            "q_min": target_q.min().detach(),
         }
 
-    def actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         actor_loss_type = self.config["agent"]["actor_loss"]
         dist = self.networks["actor"](batch["observations"], batch["actor_goals"])
         log_prob = dist.log_prob(batch["actions"])
@@ -97,17 +97,17 @@ class GCIQLAgent(BaseAgent):
                 weights = torch.exp(advantage * self.config["agent"]["alpha"]).clamp(max=100.0)
             loss = -(weights * log_prob).mean()
             return loss, {
-                "actor_loss": float(loss.item()),
-                "adv": float(advantage.mean().item()),
-                "bc_log_prob": float(log_prob.mean().item()),
-                "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-                "std": float(dist.scale_diag.mean().item()),
+                "actor_loss": loss.detach(),
+                "adv": advantage.mean().detach(),
+                "bc_log_prob": log_prob.mean().detach(),
+                "mse": ((dist.mode() - batch["actions"]) ** 2).mean().detach(),
+                "std": dist.scale_diag.mean().detach(),
             }
 
         if actor_loss_type != "ddpgbc":
             raise ValueError(f"Unsupported actor loss: {actor_loss_type}")
 
-        q_actions = dist.mode().clamp(-1.0, 1.0) if self.config["agent"]["const_std"] else dist.rsample().clamp(-1.0, 1.0)
+        q_actions = clip_action(dist.mode() if self.config["agent"]["const_std"] else dist.rsample())
         with freeze_parameters(self.networks["critic"]):
             q1, q2 = self.networks["critic"](batch["observations"], batch["actor_goals"], q_actions)
         q = torch.minimum(q1, q2)
@@ -115,17 +115,17 @@ class GCIQLAgent(BaseAgent):
         bc_loss = -(self.config["agent"]["alpha"] * log_prob).mean()
         loss = q_loss + bc_loss
         return loss, {
-            "actor_loss": float(loss.item()),
-            "q_loss": float(q_loss.item()),
-            "bc_loss": float(bc_loss.item()),
-            "q_mean": float(q.mean().item()),
-            "q_abs_mean": float(q.abs().mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+            "actor_loss": loss.detach(),
+            "q_loss": q_loss.detach(),
+            "bc_loss": bc_loss.detach(),
+            "q_mean": q.mean().detach(),
+            "q_abs_mean": q.abs().mean().detach(),
+            "bc_log_prob": log_prob.mean().detach(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean().detach(),
+            "std": dist.scale_diag.mean().detach(),
         }
 
-    def update(self, batch: dict[str, Any]) -> dict[str, float]:
+    def update_tensors(self, batch: dict[str, Any]) -> dict[str, torch.Tensor]:
         batch = self.to_batch(batch)
         self.train()
         value_loss, value_metrics = self.value_loss(batch)
@@ -135,11 +135,12 @@ class GCIQLAgent(BaseAgent):
 
         self.optimizers["agent"].zero_grad(set_to_none=True)
         total_loss.backward()
-        self.optimizers["agent"].step()
+        # OGBench updates targets from the pre-optimizer online parameters.
         soft_update(self.networks["target_critic"], self.networks["critic"], self.config["agent"]["tau"])
+        self.optimizers["agent"].step()
         self.steps += 1
 
-        metrics = {"loss": float(total_loss.item())}
+        metrics = {"loss": total_loss.detach()}
         metrics.update({f"value/{key}": value for key, value in value_metrics.items()})
         metrics.update({f"critic/{key}": value for key, value in critic_metrics.items()})
         metrics.update({f"actor/{key}": value for key, value in actor_metrics.items()})
