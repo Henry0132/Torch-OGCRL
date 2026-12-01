@@ -31,7 +31,7 @@ class GCBCAgent(BaseAgent):
 
         self.optimizers["actor"] = torch.optim.Adam(self.networks.parameters(), lr=agent_cfg["lr"])
 
-    def update(self, batch: dict[str, Any]) -> dict[str, float]:
+    def update_tensors(self, batch: dict[str, Any]) -> dict[str, torch.Tensor]:
         batch = self.to_batch(batch)
         self.train()
         dist = self.networks["actor"](batch["observations"], batch["actor_goals"])
@@ -44,11 +44,11 @@ class GCBCAgent(BaseAgent):
         self.steps += 1
 
         metrics = {
-            "loss": float(loss.item()),
-            "actor_loss": float(loss.item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+            "loss": loss.detach(),
+            "actor_loss": loss.detach(),
+            "bc_log_prob": log_prob.mean().detach(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean().detach(),
+            "std": dist.scale_diag.mean().detach(),
         }
         return metrics
 

@@ -105,7 +105,7 @@ class HIQLAgent(BaseAgent):
         value_net = self.networks["target_value"] if use_target else self.networks["value"]
         return value_net(state_encoder(observations), self.goal_rep(observations, goals))
 
-    def value_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def value_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         with torch.no_grad():
             next_v1_t, next_v2_t = self.value_outputs(batch["next_observations"], batch["value_goals"], use_target=True)
             next_v_t = torch.minimum(next_v1_t, next_v2_t)
@@ -124,13 +124,13 @@ class HIQLAgent(BaseAgent):
         loss2 = self.expectile_loss(advantage, q2 - v2, self.config["agent"]["expectile"]).mean()
         loss = loss1 + loss2
         return loss, {
-            "value_loss": float(loss.item()),
-            "v_mean": float(v.mean().item()),
-            "v_max": float(v.max().item()),
-            "v_min": float(v.min().item()),
+            "value_loss": loss.detach(),
+            "v_mean": v.mean().detach(),
+            "v_max": v.max().detach(),
+            "v_min": v.min().detach(),
         }
 
-    def low_actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def low_actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         with torch.no_grad():
             v1, v2 = self.value_outputs(batch["observations"], batch["low_actor_goals"])
             nv1, nv2 = self.value_outputs(batch["next_observations"], batch["low_actor_goals"])
@@ -147,14 +147,14 @@ class HIQLAgent(BaseAgent):
         log_prob = dist.log_prob(batch["actions"])
         loss = -(weights * log_prob).mean()
         return loss, {
-            "actor_loss": float(loss.item()),
-            "adv": float(advantage.mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - batch["actions"]) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+            "actor_loss": loss.detach(),
+            "adv": advantage.mean().detach(),
+            "bc_log_prob": log_prob.mean().detach(),
+            "mse": ((dist.mode() - batch["actions"]) ** 2).mean().detach(),
+            "std": dist.scale_diag.mean().detach(),
         }
 
-    def high_actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, float]]:
+    def high_actor_loss(self, batch: dict[str, torch.Tensor]) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         with torch.no_grad():
             v1, v2 = self.value_outputs(batch["observations"], batch["high_actor_goals"])
             nv1, nv2 = self.value_outputs(batch["high_actor_targets"], batch["high_actor_goals"])
@@ -168,14 +168,14 @@ class HIQLAgent(BaseAgent):
         log_prob = dist.log_prob(target)
         loss = -(weights * log_prob).mean()
         return loss, {
-            "actor_loss": float(loss.item()),
-            "adv": float(advantage.mean().item()),
-            "bc_log_prob": float(log_prob.mean().item()),
-            "mse": float(((dist.mode() - target) ** 2).mean().item()),
-            "std": float(dist.scale_diag.mean().item()),
+            "actor_loss": loss.detach(),
+            "adv": advantage.mean().detach(),
+            "bc_log_prob": log_prob.mean().detach(),
+            "mse": ((dist.mode() - target) ** 2).mean().detach(),
+            "std": dist.scale_diag.mean().detach(),
         }
 
-    def update(self, batch: dict[str, Any]) -> dict[str, float]:
+    def update_tensors(self, batch: dict[str, Any]) -> dict[str, torch.Tensor]:
         batch = self.to_batch(batch)
         self.train()
         value_loss, value_metrics = self.value_loss(batch)
@@ -185,16 +185,17 @@ class HIQLAgent(BaseAgent):
 
         self.optimizers["agent"].zero_grad(set_to_none=True)
         total_loss.backward()
-        self.optimizers["agent"].step()
+        # OGBench updates targets from the pre-optimizer online parameters.
         soft_update(self.networks["target_value"], self.networks["value"], self.config["agent"]["tau"])
         soft_update(
             self.networks["target_value_state_encoder"],
             self.networks["value_state_encoder"],
             self.config["agent"]["tau"],
         )
+        self.optimizers["agent"].step()
         self.steps += 1
 
-        metrics = {"loss": float(total_loss.item())}
+        metrics = {"loss": total_loss.detach()}
         metrics.update({f"value/{key}": value for key, value in value_metrics.items()})
         metrics.update({f"low_actor/{key}": value for key, value in low_metrics.items()})
         metrics.update({f"high_actor/{key}": value for key, value in high_metrics.items()})

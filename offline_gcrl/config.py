@@ -32,12 +32,26 @@ def apply_overrides(config: dict[str, Any], overrides: list[str]) -> dict[str, A
     return merged
 
 
-def load_config(path: str | Path, overrides: list[str] | None = None) -> dict[str, Any]:
+def load_config(path: str | Path, overrides: list[str] | None = None, *, official: bool = False) -> dict[str, Any]:
     path = Path(path)
     with path.open("r", encoding="utf-8") as handle:
         config = yaml.safe_load(handle)
     if not isinstance(config, dict):
         raise ValueError(f"Config file must contain a mapping, got: {path}")
+    if official:
+        selected = apply_overrides(config, overrides or [])
+        env, agent = selected["env_name"], selected["agent"]["name"]
+        table_path = Path(__file__).resolve().parents[1] / "configs" / "ogbench_v1.2.1.yaml"
+        table = yaml.safe_load(table_path.read_text())
+        profile = table["profiles"][table["environments"][env]]
+        defaults = {
+            "train.save_checkpoints": True, "train.eval_at_start": True,
+            "train.record_timing": True, "eval.device": "cpu", "eval.plot_value_map": False,
+            "eval.num_tasks": None, "eval.video_episodes": 0, "eval.seed": None,
+        }
+        settings = {**defaults, **profile["common"], **profile["agents"].get(agent, {})}
+        for key, value in settings.items():
+            _set_nested(config, key, value)
     return apply_overrides(config, overrides or [])
 
 

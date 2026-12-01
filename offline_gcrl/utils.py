@@ -21,18 +21,18 @@ def set_seed(seed: int, deterministic: bool = True) -> None:
         torch.backends.cudnn.benchmark = False
 
 
-def to_device(value: Any, device: torch.device) -> Any:
+def to_device(value: Any, device: torch.device, *, non_blocking: bool = False) -> Any:
     if isinstance(value, torch.Tensor):
-        return value.to(device)
+        return value.to(device, non_blocking=non_blocking)
     if isinstance(value, np.ndarray):
         tensor = torch.from_numpy(value)
         if tensor.dtype == torch.float64:
             tensor = tensor.float()
-        return tensor.to(device)
+        return tensor.to(device, non_blocking=non_blocking)
     if isinstance(value, Mapping):
-        return {key: to_device(item, device) for key, item in value.items()}
+        return {key: to_device(item, device, non_blocking=non_blocking) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        converted = [to_device(item, device) for item in value]
+        converted = [to_device(item, device, non_blocking=non_blocking) for item in value]
         return type(value)(converted)
     return value
 
@@ -41,6 +41,11 @@ def soft_update(target: torch.nn.Module, source: torch.nn.Module, tau: float) ->
     with torch.no_grad():
         for target_param, source_param in zip(target.parameters(), source.parameters()):
             target_param.data.mul_(1.0 - tau).add_(source_param.data, alpha=tau)
+
+
+def clip_action(actions: torch.Tensor) -> torch.Tensor:
+    """Clip actions with the reference's half-gradient at either boundary."""
+    return torch.maximum(torch.minimum(actions, actions.new_tensor(1.0)), actions.new_tensor(-1.0))
 
 
 @contextmanager
@@ -77,6 +82,39 @@ def average_metrics(metrics: list[dict[str, float]]) -> dict[str, float]:
         return {}
     keys = metrics[0].keys()
     return {key: float(np.mean([metric[key] for metric in metrics])) for key in keys}
+
+
+class MetricAccumulator:
+    """Average same-schema scalar metrics with one device transfer per window."""
+
+    def __init__(self) -> None:
+        self.clear()
+
+    def clear(self) -> None:
+        self.keys: tuple[str, ...] = ()
+        self.total: torch.Tensor | None = None
+        self.count = 0
+
+    def __bool__(self) -> bool:
+        return self.count > 0
+
+    @torch.no_grad()
+    def add(self, metrics: dict[str, torch.Tensor]) -> None:
+        keys = self.keys or tuple(metrics)
+        values = torch.stack([metrics[key] for key in keys])
+        if values.device.type == "mps":  # Metal does not support a float64 sum.
+            values = values.cpu()
+        if self.total is None:
+            self.keys = keys
+            self.total = values.double()
+        else:
+            self.total.add_(values)
+        self.count += 1
+
+    def mean(self) -> dict[str, float]:
+        if self.total is None:
+            return {}
+        return dict(zip(self.keys, (self.total / self.count).tolist()))
 
 
 class CSVLogger:

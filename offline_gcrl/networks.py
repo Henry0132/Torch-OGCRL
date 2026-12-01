@@ -6,28 +6,39 @@ from collections.abc import Sequence
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.nn.parameter import UninitializedParameter
 from torch.distributions import Independent, Normal
 
 
 def default_init(scale: float = 1.0):
+    # Flax variance_scaling(scale, 'fan_avg', 'uniform') scales variance.
     def init(tensor: torch.Tensor) -> None:
-        if tensor.ndim < 2:
-            nn.init.uniform_(tensor, -scale, scale)
-        else:
-            nn.init.xavier_uniform_(tensor, gain=scale)
+        nn.init.xavier_uniform_(tensor, gain=math.sqrt(scale))
 
     return init
 
 
-def apply_init(module: nn.Module, scale: float = 1.0) -> nn.Module:
-    for child in module.modules():
-        if isinstance(child, nn.Linear):
-            if isinstance(child.weight, UninitializedParameter):
-                continue
-            default_init(scale)(child.weight)
-            nn.init.zeros_(child.bias)
-    return module
+class LazyLinear(nn.LazyLinear):
+    def __init__(self, out_features: int, *, scale: float = 1.0):
+        self.scale = scale
+        super().__init__(out_features)
+
+    def reset_parameters(self) -> None:
+        if not self.has_uninitialized_params() and self.in_features != 0:
+            default_init(self.scale)(self.weight)
+            nn.init.zeros_(self.bias)
+
+
+class Conv2d(nn.Conv2d):
+    def reset_parameters(self) -> None:
+        default_init()(self.weight)
+        nn.init.zeros_(self.bias)
+
+
+class LazyConv2d(nn.LazyConv2d):
+    def reset_parameters(self) -> None:
+        if not self.has_uninitialized_params() and self.in_channels != 0:
+            default_init()(self.weight)
+            nn.init.zeros_(self.bias)
 
 
 class Identity(nn.Module):
@@ -53,13 +64,13 @@ class MLP(nn.Module):
         super().__init__()
         layers: list[nn.Module] = []
         for index, dim in enumerate(hidden_dims):
-            layers.append(nn.LazyLinear(dim))
+            layers.append(LazyLinear(dim))
             should_activate = index + 1 < len(hidden_dims) or activate_final
             if should_activate:
-                layers.append(activation())
+                layers.append(activation(approximate="tanh") if activation is nn.GELU else activation())
                 if layer_norm:
-                    layers.append(nn.LayerNorm(dim))
-        self.net = apply_init(nn.Sequential(*layers))
+                    layers.append(nn.LayerNorm(dim, eps=1e-6))
+        self.net = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.net(x)
@@ -68,15 +79,15 @@ class MLP(nn.Module):
 class ResnetStack(nn.Module):
     def __init__(self, num_features: int, num_blocks: int, max_pooling: bool = True):
         super().__init__()
-        self.conv_in = nn.LazyConv2d(num_features, kernel_size=3, stride=1, padding=1)
+        self.conv_in = LazyConv2d(num_features, kernel_size=3, stride=1, padding=1)
         self.max_pooling = max_pooling
         self.blocks = nn.ModuleList()
         for _ in range(num_blocks):
             self.blocks.append(
                 nn.ModuleList(
                     [
-                        nn.Conv2d(num_features, num_features, kernel_size=3, stride=1, padding=1),
-                        nn.Conv2d(num_features, num_features, kernel_size=3, stride=1, padding=1),
+                        Conv2d(num_features, num_features, kernel_size=3, stride=1, padding=1),
+                        Conv2d(num_features, num_features, kernel_size=3, stride=1, padding=1),
                     ]
                 )
             )
@@ -84,7 +95,9 @@ class ResnetStack(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.conv_in(x)
         if self.max_pooling:
-            x = F.max_pool2d(x, kernel_size=3, stride=2, padding=1)
+            # SAME uses asymmetric padding for even spatial sizes.
+            h, w = x.shape[-2:]
+            x = F.max_pool2d(F.pad(x, (w % 2, 1, h % 2, 1), value=-torch.inf), kernel_size=3, stride=2)
         for conv1, conv2 in self.blocks:
             residual = x
             x = F.relu(x)
@@ -112,25 +125,24 @@ class ImpalaEncoder(nn.Module):
         self.stacks = nn.ModuleList(
             [ResnetStack(num_features=size * width, num_blocks=num_blocks) for size in stack_sizes]
         )
+        if layer_norm:
+            self.output_norm = nn.LayerNorm(stack_sizes[-1] * width, eps=1e-6)
         self.mlp = MLP(mlp_hidden_dims, activate_final=True, layer_norm=layer_norm)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        if x.dtype != torch.float32:
-            x = x.float()
-        x = x / 255.0
-        if x.ndim != 4:
-            raise ValueError(f"ImpalaEncoder expects 4D image batches, got shape {tuple(x.shape)}")
-        if x.shape[1] > 16 and x.shape[-1] <= 64:
-            x = x.permute(0, 3, 1, 2).contiguous()
+        # The OGBench observation convention is channel-last, including
+        # frames/goals concatenated on the last axis.
+        leading_shape = x.shape[:-3]
+        x = x.float() / 255.0
+        x = x.reshape(-1, *x.shape[-3:]).permute(0, 3, 1, 2).contiguous()
         for stack in self.stacks:
             x = stack(x)
             if self.dropout_rate is not None:
                 x = F.dropout(x, p=self.dropout_rate, training=self.training)
-        x = F.relu(x)
+        x = F.relu(x).permute(0, 2, 3, 1)
         if self.layer_norm:
-            x = F.layer_norm(x, x.shape[1:])
-        x = x.flatten(start_dim=1)
-        return self.mlp(x)
+            x = self.output_norm(x)
+        return self.mlp(x.reshape(*leading_shape, -1))
 
 
 class GCEncoder(nn.Module):
@@ -153,23 +165,19 @@ class GCEncoder(nn.Module):
         *,
         goal_encoded: bool = False,
     ) -> torch.Tensor:
-        if self.concat_encoder is not None:
-            if goals is None:
-                raise ValueError("GCEncoder with concat_encoder requires goals.")
-            if goal_encoded:
-                raise ValueError("goal_encoded=True is incompatible with concat_encoder.")
-            return self.concat_encoder(torch.cat([observations, goals], dim=-1))
-
         reps = []
-        reps.append(self.state_encoder(observations) if self.state_encoder is not None else observations)
+        if self.state_encoder is not None:
+            reps.append(self.state_encoder(observations))
         if goals is not None:
             if goal_encoded:
+                if self.goal_encoder is not None and self.concat_encoder is not None:
+                    raise ValueError("Encoded goals cannot replace both goal and concat encoders.")
                 reps.append(goals)
             else:
                 if self.goal_encoder is not None:
                     reps.append(self.goal_encoder(goals))
-                elif self.concat_encoder is None:
-                    reps.append(goals)
+                if self.concat_encoder is not None:
+                    reps.append(self.concat_encoder(torch.cat([observations, goals], dim=-1)))
         return torch.cat(reps, dim=-1)
 
 
@@ -213,9 +221,9 @@ class GCActor(nn.Module):
         self.log_std_min = log_std_min
         self.log_std_max = log_std_max
         self.backbone = MLP(hidden_dims, activate_final=True)
-        self.mean = nn.LazyLinear(action_dim)
+        self.mean = LazyLinear(action_dim, scale=1e-2)
         if self.state_dependent_std:
-            self.log_std = nn.LazyLinear(action_dim)
+            self.log_std = LazyLinear(action_dim, scale=1e-2)
         elif not self.const_std:
             self.log_std_parameter = nn.Parameter(torch.zeros(action_dim))
 
@@ -242,7 +250,10 @@ class GCActor(nn.Module):
             log_std = torch.zeros_like(mean)
         else:
             log_std = self.log_std_parameter.expand_as(mean)
-        log_std = log_std.clamp(self.log_std_min, self.log_std_max)
+        log_std = torch.maximum(
+            torch.minimum(log_std, log_std.new_tensor(self.log_std_max)),
+            log_std.new_tensor(self.log_std_min),
+        )
         return DiagGaussian(mean, log_std, temperature=temperature)
 
 
@@ -285,16 +296,9 @@ class TwinGCValue(nn.Module):
         layer_norm: bool = True,
     ):
         super().__init__()
-        self.q1 = GCValueNet(
-            hidden_dims,
-            gc_encoder=None if gc_encoder_factory is None else gc_encoder_factory(),
-            layer_norm=layer_norm,
-        )
-        self.q2 = GCValueNet(
-            hidden_dims,
-            gc_encoder=None if gc_encoder_factory is None else gc_encoder_factory(),
-            layer_norm=layer_norm,
-        )
+        self.gc_encoder = None if gc_encoder_factory is None else gc_encoder_factory()
+        self.q1 = GCValueNet(hidden_dims, layer_norm=layer_norm)
+        self.q2 = GCValueNet(hidden_dims, layer_norm=layer_norm)
 
     def forward(
         self,
@@ -302,6 +306,8 @@ class TwinGCValue(nn.Module):
         goals: torch.Tensor | None = None,
         actions: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
+        if self.gc_encoder is not None:
+            observations, goals = self.gc_encoder(observations, goals), None
         return self.q1(observations, goals, actions), self.q2(observations, goals, actions)
 
 
@@ -391,22 +397,10 @@ class TwinGCBilinearCritic(nn.Module):
         value_exp: bool = False,
     ):
         super().__init__()
-        self.q1 = BilinearValueHead(
-            hidden_dims,
-            latent_dim,
-            state_encoder=None if state_encoder_factory is None else state_encoder_factory(),
-            goal_encoder=None if goal_encoder_factory is None else goal_encoder_factory(),
-            layer_norm=layer_norm,
-            value_exp=value_exp,
-        )
-        self.q2 = BilinearValueHead(
-            hidden_dims,
-            latent_dim,
-            state_encoder=None if state_encoder_factory is None else state_encoder_factory(),
-            goal_encoder=None if goal_encoder_factory is None else goal_encoder_factory(),
-            layer_norm=layer_norm,
-            value_exp=value_exp,
-        )
+        self.state_encoder = None if state_encoder_factory is None else state_encoder_factory()
+        self.goal_encoder = None if goal_encoder_factory is None else goal_encoder_factory()
+        self.q1 = BilinearValueHead(hidden_dims, latent_dim, layer_norm=layer_norm, value_exp=value_exp)
+        self.q2 = BilinearValueHead(hidden_dims, latent_dim, layer_norm=layer_norm, value_exp=value_exp)
 
     def forward(
         self,
@@ -416,6 +410,10 @@ class TwinGCBilinearCritic(nn.Module):
         actions: torch.Tensor | None = None,
         info: bool = False,
     ):
+        if self.state_encoder is not None:
+            observations = self.state_encoder(observations)
+        if self.goal_encoder is not None:
+            goals = self.goal_encoder(goals)
         if info:
             v1, phi1, psi1 = self.q1(observations, goals, actions=actions, info=True)
             v2, phi2, psi2 = self.q2(observations, goals, actions=actions, info=True)
@@ -476,7 +474,7 @@ class GCMRNValue(nn.Module):
         sym_g, asym_g = phi_g[..., :split], phi_g[..., split:]
         squared = (sym_s - sym_g).square().sum(dim=-1)
         quasi = F.relu((asym_s - asym_g).amax(dim=-1))
-        value = torch.sqrt(torch.clamp_min(squared, 1e-12)) + quasi
+        value = torch.sqrt(torch.maximum(squared, squared.new_tensor(1e-12))) + quasi
         if info:
             return value, phi_s, phi_g
         return value
@@ -519,9 +517,10 @@ class GCIQEValue(nn.Module):
             phi_g = self.phi(goals)
         x = phi_s.reshape(*phi_s.shape[:-1], -1, self.dim_per_component)
         y = phi_g.reshape(*phi_g.shape[:-1], -1, self.dim_per_component)
+        x, y = torch.broadcast_tensors(x, y)
         valid = x < y
         xy = torch.cat([x, y], dim=-1)
-        sxy, ixy = torch.sort(xy, dim=-1)
+        sxy, ixy = torch.sort(xy, dim=-1, stable=True)
         gathered_valid = torch.gather(valid.float(), dim=-1, index=ixy % self.dim_per_component)
         signs = torch.where(ixy < self.dim_per_component, -1.0, 1.0)
         neg_inc_copies = gathered_valid * signs
@@ -529,7 +528,7 @@ class GCIQEValue(nn.Module):
         neg_f = -1.0 * (neg_inp_copies < 0).float()
         neg_incf = torch.cat([neg_f[..., :1], neg_f[..., 1:] - neg_f[..., :-1]], dim=-1)
         components = (sxy * neg_incf).sum(dim=-1)
-        value = alpha * components.mean(dim=-1) + (1.0 - alpha) * components.max(dim=-1).values
+        value = alpha * components.mean(dim=-1) + (1.0 - alpha) * components.amax(dim=-1)
         if info:
             return value, phi_s, phi_g
         return value

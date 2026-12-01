@@ -30,7 +30,7 @@ agent:
   batch_size: 1024
   discount: 0.99
   tau: 0.005
-  expectile: 0.7
+  expectile: 0.9
   alpha: 10.0
   const_std: true
   layer_norm: true
