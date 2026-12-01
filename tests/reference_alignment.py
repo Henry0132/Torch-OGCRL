@@ -101,7 +101,7 @@ def reference_available():
     return bool(os.environ.get("OGBENCH_REFERENCE") and os.environ.get("OGBENCH_JAX_PYTHON"))
 
 
-def run_reference(name, batch, config, steps=3):
+def run_reference(name, batch, config, steps=3, *, isolate_adam=False):
     with tempfile.TemporaryDirectory(prefix="ogbench-parity-") as path:
         folder = Path(path)
         np.savez_compressed(folder / "batch.npz", **{k: np.asarray(v) for k, v in batch.items()})
@@ -113,9 +113,12 @@ def run_reference(name, batch, config, steps=3):
             raise ValueError(f"Expected OGBench v1.2.1 reference checkout, got {sha}")
         env = dict(os.environ, JAX_PLATFORMS="cpu", OMP_NUM_THREADS="1",
                    PYTHONPATH=os.pathsep.join((str(ref / "impls"), str(ref))))
-        subprocess.run([executable, str(Path(__file__).with_name("reference_jax.py")),
-                        "--agent", name, "--batch", str(folder / "batch.npz"),
-                        "--config", str(folder / "config.json"), "--output", str(folder / "ref.npz"),
-                        "--steps", str(steps)], env=env, check=True)
+        command = [executable, str(Path(__file__).with_name("reference_jax.py")),
+                   "--agent", name, "--batch", str(folder / "batch.npz"),
+                   "--config", str(folder / "config.json"), "--output", str(folder / "ref.npz"),
+                   "--steps", str(steps)]
+        if isolate_adam:
+            command.append("--isolate-adam")
+        subprocess.run(command, env=env, check=True)
         with np.load(folder / "ref.npz", allow_pickle=False) as result:
             return dict(result)

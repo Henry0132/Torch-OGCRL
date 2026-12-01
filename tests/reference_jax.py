@@ -89,6 +89,12 @@ def dump(args):
             out[section + "/" + "/".join(path)] = np.asarray(value)
 
     tree("params", agent.network.params)
+    if args.isolate_adam:
+        adam = agent.network.opt_state[0]
+        out["adam_count"] = np.asarray(adam.count)
+        tree("adam_mu", adam.mu)
+        tree("adam_nu", adam.nu)
+        adam_step = jax.jit(lambda network, grads: network.apply_gradients(grads=grads))
     for step in range(1, args.steps + 1):
         prefix = f"step{step}"
         _, update_rng = jax.random.split(agent.rng)
@@ -103,12 +109,24 @@ def dump(args):
         for key, value in metrics.items():
             out[f"{prefix}/metrics/{key}"] = np.asarray(value)
 
+        if args.isolate_adam:
+            # Isolate the official Adam call with the exact exported gradient, rather
+            # than assuming an independently compiled full update uses that gradient.
+            isolated = adam_step(agent.network, grads)
+            adam = isolated.opt_state[0]
+            tree(f"{prefix}/isolated_params", isolated.params)
+            tree(f"{prefix}/isolated_adam_mu", adam.mu)
+            tree(f"{prefix}/isolated_adam_nu", adam.nu)
+            out[f"{prefix}/isolated_adam_count"] = np.asarray(adam.count)
+
         # Use the actual released implementation for the optimizer and target update.
         agent, _ = agent.update(batch)
         tree(f"{prefix}/params", agent.network.params)
         adam = agent.network.opt_state[0]
         tree(f"{prefix}/adam_mu", adam.mu)
         tree(f"{prefix}/adam_nu", adam.nu)
+        if args.isolate_adam:
+            out[f"{prefix}/adam_count"] = np.asarray(adam.count)
     np.savez_compressed(args.output, **out)
 
 
@@ -120,4 +138,5 @@ if __name__ == "__main__":
     parser.add_argument("--output", required=True)
     parser.add_argument("--steps", type=int, default=3)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--isolate-adam", action="store_true")
     dump(parser.parse_args())

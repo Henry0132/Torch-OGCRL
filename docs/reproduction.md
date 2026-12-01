@@ -2,7 +2,7 @@
 
 ## Reference and scope
 
-The algorithm reference is [OGBench v1.2.1](https://github.com/seohongpark/ogbench/tree/v1.2.1/impls), commit `1d4140997f60c52c6fb0702ec100dc988b18c548`. We checked the six continuous-action agents, their networks/encoders, compact goal datasets, evaluation and release hyperparameters. As checked on December 2, 2026, upstream master at `6eda27402c69681cfe584cc9f3a3fe2a24ec9163` had an identical `impls/` tree. The environment runtime uses OGBench 1.2.1. Paper scores can depend on the original experiment version and are not asserted here.
+The algorithm reference is [OGBench v1.2.1](https://github.com/seohongpark/ogbench/tree/v1.2.1/impls), commit `1d4140997f60c52c6fb0702ec100dc988b18c548`. We source-aligned the six continuous-action agents, their networks/encoders, compact goal datasets, evaluation and release hyperparameters. Limited cross-framework numerical validation and short training checks have been completed; some strict elementwise comparisons remain outside tolerance. Full million-update, multi-seed benchmark reproduction is pending. As checked on December 2, 2026, upstream master at `6eda27402c69681cfe584cc9f3a3fe2a24ec9163` had an identical `impls/` tree. The environment runtime uses OGBench 1.2.1. Paper scores can depend on the original experiment version and are not asserted here.
 
 ## Algorithm alignment
 
@@ -27,6 +27,58 @@ python main.py --config configs/hiql.yaml --official env_name=cube-single-play-v
 `--official` applies the 82 continuous environments and 492 agent/task combinations extracted from the pinned `impls/hyperparameters.sh`. The original YAML is the algorithm default; explicit CLI overrides take precedence over the release profile. The resolved configuration is persisted. Visual profiles include their encoder, training budget, batch size, augmentation and representation settings. The launcher continues to accept ordinary YAML/overrides without the flag.
 
 The release profile enables checkpoints, evaluation after the initial update and each evaluation interval, and CPU evaluation where specified. Rendering videos and value maps is optional. For repeatable paired resets, add `eval.seed=0`. This is a local evaluation extension. When unset, resets use the original environment behavior. The framework-specific initializers and action RNGs are not elementwise matched by the seed. Logging retains aggregated training metrics; unlike official JAX, the ordinary PyTorch loop does not log a sampled validation loss at each logging interval, and its evaluation does not consume a JAX actor RNG draw. Consequently long-run sampling streams are not claimed identical across frameworks.
+
+## Installation and entrypoint validation
+
+All three dependency manifests now pin Gymnasium 1.1.1, MuJoCo 3.1.6 and
+dm_control 1.0.20, the versions used for the PyTorch baseline validation.
+A fresh Python 3.9 install with the previous open-ended simulator constraints
+selected MuJoCo 3.5.0 from a source distribution and failed to build without
+`MUJOCO_PATH`. With the validated simulator versions supplied as constraints,
+Gymnasium 0.29.1 did run the sampled PointMaze, AntMaze, HumanoidMaze and Cube
+reset/step probes; it is pinned to 1.1.1 for consistency with the tested
+runtime, not because 0.29.1 is universally incompatible.
+
+The `--official` release table is now a package resource,
+`offline_gcrl/ogbench_v1.2.1.yaml`. Its contents are unchanged, and the 492
+continuous-agent reference commands still match. The previous wheel omitted
+the table and its installed entrypoint failed with `FileNotFoundError` outside
+the repository. The corrected wheel contains the resource; users still supply
+their algorithm YAML through `--config`. In a new Python 3.9.21 CPU virtual
+environment, regular wheel installation and editable installation both passed
+`pip check`. Repo-local, installed wheel and editable entrypoints each ran one
+real PointMaze GCIQL update, one evaluation episode and checkpoint saving.
+Both installed entrypoints ran from a directory outside the repository; their
+resolved configurations had the release alpha of 0.003 and honored the
+explicit episode-count override. Fresh wheel environment probes also passed
+PointMaze, AntMaze, HumanoidMaze, Cube and visual AntMaze resets and steps.
+These are installation checks, not benchmark runs.
+
+Both Conda environment files were created from scratch in separate prefixes.
+On Python 3.9.23, they installed PyTorch 2.2.2+cpu and 2.2.2+cu121 respectively,
+NumPy 1.26.4 and the pinned simulator dependencies. Both passed `pip check`,
+the ordinary PyTorch suite and real PointMaze, AntMaze and Cube reset/step
+probes. The fresh CUDA environment also ran one real GCIQL training update
+on the RTX 4090, CPU evaluation and checkpoint saving. Linux is the tested
+platform; macOS MPS behavior has not been validated in this study.
+
+To reproduce the installed entrypoint check with a fresh environment name:
+
+```bash
+conda env create -f environment_cpu.yml -n ogcrl-install-check
+conda activate ogcrl-install-check
+repo="$PWD"  # run from the repository root
+work=$(mktemp -d)
+python -m pip wheel --no-deps -w "$work" .
+python -m pip install "$work"/*.whl
+cp configs/gciql.yaml "$work/gciql.yaml"
+cd "$work"
+offline-gcrl-train --config gciql.yaml --official env_name=pointmaze-medium-navigate-v0 \
+  device=cpu agent.batch_size=8 train.train_steps=1 train.log_interval=1 \
+  train.eval_interval=1 eval.num_tasks=1 eval.num_episodes=1 eval.seed=0
+python -m pip install -e "$repo"
+# The same command now uses the editable package.
+```
 
 ## Numerical validation
 
@@ -125,7 +177,55 @@ Maximum absolute differences over the three sequential mapped updates. The publi
 
 ¹ Loss comparisons include auxiliary loss/metric scalars where collected by the TD comparison. Fixed-batch results are on small mapped networks and a real dataset sample, distinct from full-size online benchmark policies. Dataset sampling and augmentation comparisons used an independent official process, identical raw arrays and RNG state, and passed.
 
-The latest CPU optional reference suite completed with ten strict failing subcases (nine TD cases and one real-pixel QRL case); ordinary PyTorch tests are separate and pass. No tolerance was changed after these failures. These limitations are retained in tests, rather than marking the comparisons as universally passing.
+The final CPU optional reference suite (39 tests, one optional diagnostic
+skipped) reproduced the same ten strict failing subcases as the prior suite:
+nine TD cases and one real-pixel QRL case. The final real-state CPU/CUDA check
+again failed strictly for GCIQL on both devices. The ordinary PyTorch suite
+is separate: 38 tests, 25 passed and 13 optional reference checks skipped.
+No tolerance was changed after these failures. These limitations are retained
+in tests, rather than marking the comparisons as universally passing.
+
+### GCIQL identical-reference-gradient Adam isolation
+
+To isolate optimizer arithmetic from model differentiation, we reused the
+failing real PointMaze validation fixture (seed 0, batch 8, hidden dimensions
+8, 8, alpha 0.003). For each of the three reference updates, we used the same
+archived JAX gradient, exact mapped pre-update online parameters, Adam first
+and second moments and update count. A separate call to the official
+`TrainState.apply_gradients` supplies the Optax result for those exact inputs;
+we do not assume the independently compiled full agent update used the same
+gradient. The PyTorch optimizer is the actual agent's Adam, with its existing
+FP32 settings, epsilon and hyperparameters. The native forward, backward,
+update and target-network comparisons remain unchanged.
+
+Maximum absolute errors across the three individually aligned optimizer
+updates (strict criteria: atol=1e-5, rtol=1e-4):
+
+| Device | Online parameters | Adam first moment | Adam second moment | Strict |
+|---|---:|---:|---:|---|
+| CPU | 5.96e-08 | 1.19e-07 | 1.49e-08 | pass |
+| CUDA | 5.96e-08 | 1.19e-07 | 0 | pass |
+
+The isolated official Adam result and its native online update differ by at
+most 2.91e-10 on this fixture. In contrast, the native PyTorch/JAX trajectory
+still differs by up to 3.96e-05 on each device. For example, the second update
+of `critic.q1.value.net.0.bias[2]` on CPU has gradients 2.38e-07 (PyTorch) and
+1.36e-07 (JAX). Both fit the gradient absolute tolerance, but the difference
+is appreciable relative to the near-zero gradient. Adam normalization and
+accumulation of the moments make these differences visible in the updates.
+The isolation results support the diagnosis that native gradients and their
+accumulation, rather than different Adam update rules, account for the strict
+failure on this batch. They do not establish numerical equivalence for all
+batches or remove any native failure.
+
+Reproduce this diagnostic with the pinned reference checkout and interpreter
+configured above:
+
+```bash
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 MUJOCO_GL=egl \
+  OGBENCH_REAL_DATASET=pointmaze-medium-navigate-v0 PYTHONPATH=.:tests \
+  python -m unittest test_td_reference.TDReferenceTest.test_gciql_identical_reference_gradient_adam -v
+```
 
 ## Limited-budget online comparison
 

@@ -264,6 +264,85 @@ class TDReferenceTest(unittest.TestCase):
     def test_real_state_agents(self):
         self.real_cases(os.environ["OGBENCH_REAL_DATASET"],visual=False)
 
+    @unittest.skipUnless(os.environ.get("OGBENCH_REAL_DATASET") == "pointmaze-medium-navigate-v0",
+                         "set OGBENCH_REAL_DATASET=pointmaze-medium-navigate-v0 for GCIQL Adam isolation")
+    def test_gciql_identical_reference_gradient_adam(self):
+        from ogbench.utils import load_dataset
+        from offline_gcrl.config import load_config
+        from offline_gcrl.dataset import build_dataset
+
+        # Reproduce the failing real-state fixture, not an unrelated synthetic gradient.
+        name = "gciql"
+        env_name = os.environ["OGBENCH_REAL_DATASET"]
+        path = Path(os.environ.get("OGBENCH_DATASET_DIR", "~/.ogbench/data")).expanduser() / f"{env_name}-val.npz"
+        raw = load_dataset(str(path), ob_dtype=np.float32, compact_dataset=True)
+        overrides = ("agent.alpha=0.003",)
+        config = load_config(f"configs/{name}.yaml", overrides)
+        np.random.seed(0)
+        batch = build_dataset(raw, config).sample(8)
+        agent = construct(name, batch, overrides=overrides)
+        archive = run_reference(name, batch, agent.config, steps=3, isolate_adam=True)
+
+        for device in (["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]):
+            with self.subTest(device=device):
+                agent = construct(name, batch, device=device, overrides=overrides)
+                mapping = td_mapping(agent, name)
+                load_parameters(agent, archive, mapping)
+                optimizer = agent.optimizers["agent"]
+                params = {key: p for key, p in agent.networks.named_parameters() if not key.startswith("target_")}
+                self.assertEqual(set(params.values()), {p for group in optimizer.param_groups for p in group["params"]})
+                errors = {}
+                failures = []
+                for step in range(1, 4):
+                    prefix = f"step{step}/"
+                    previous = "" if step == 1 else f"step{step-1}/"
+                    count = int(archive[previous + "adam_count"])
+                    self.assertEqual(count, step - 1)
+                    # Restore identical pre-step state, including the official moments and count.
+                    # Both optimizer calls consume the same archived reference gradient.
+                    with torch.no_grad():
+                        for key, param in params.items():
+                            values = {
+                                field: torch.from_numpy(array_for(archive, section, key, mapping).copy()).to(device)
+                                for field, section in (("param", previous + "params"), ("grad", prefix + "grad"),
+                                                       ("exp_avg", previous + "adam_mu"), ("exp_avg_sq", previous + "adam_nu"))
+                            }
+                            param.copy_(values["param"])
+                            torch.testing.assert_close(param, values["param"], atol=0, rtol=0)
+                            for value in values.values():
+                                self.assertEqual(value.dtype, param.dtype)
+                                self.assertEqual(value.shape, param.shape)
+                            param.grad = values["grad"]
+                            optimizer.state[param] = {"step": torch.tensor(float(count)),
+                                                      "exp_avg": values["exp_avg"], "exp_avg_sq": values["exp_avg_sq"]}
+                    optimizer.step()
+                    step_errors = errors.setdefault(step, dict(online_update=0., adam_mu=0., adam_nu=0.,
+                                                                reference_isolated_vs_native_params=0.))
+                    for key, param in params.items():
+                        state = optimizer.state[param]
+                        self.assertEqual(int(state["step"]), int(archive[prefix + "isolated_adam_count"]))
+                        for category, field, actual in (("online_update", "params", param),
+                                                        ("adam_mu", "adam_mu", state["exp_avg"]),
+                                                        ("adam_nu", "adam_nu", state["exp_avg_sq"])):
+                            actual = actual.detach().cpu().numpy()
+                            reference = array_for(archive, prefix + "isolated_" + field, key, mapping)
+                            maximum = float(np.max(np.abs(actual - reference)))
+                            step_errors[category] = max(step_errors[category], maximum)
+                            if not np.allclose(actual, reference, atol=ATOL, rtol=RTOL):
+                                failures.append(f"{step}/{key}/{category}: max abs={maximum:.6g}")
+                        native = array_for(archive, prefix + "params", key, mapping)
+                        isolated = array_for(archive, prefix + "isolated_params", key, mapping)
+                        label = "reference_isolated_vs_native_params"
+                        step_errors[label] = max(step_errors[label], float(np.max(np.abs(native - isolated))))
+                record = dict(agent=name, device=device, source=env_name+"-val", overrides=overrides,
+                              diagnostic="identical_reference_gradient_adam", steps=3, per_step_errors=errors,
+                              passed=not failures, failures=failures)
+                print(json.dumps(record), flush=True)
+                if os.environ.get("TD_REFERENCE_REPORT"):
+                    with Path(os.environ["TD_REFERENCE_REPORT"]).open("a") as f:
+                        f.write(json.dumps(record)+"\n")
+                self.assertFalse(failures, "; ".join(failures[:15]))
+
     @unittest.skipUnless(os.environ.get("OGBENCH_REAL_VISUAL_DATASET"),"set OGBENCH_REAL_VISUAL_DATASET for real visual parity")
     def test_real_visual_agents(self):
         self.real_cases(os.environ["OGBENCH_REAL_VISUAL_DATASET"],visual=True)

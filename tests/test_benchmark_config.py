@@ -1,9 +1,13 @@
 import unittest
+from importlib.resources import files
 
 from offline_gcrl.config import load_config
 
 
 class BenchmarkConfigTest(unittest.TestCase):
+    def test_official_table_is_package_resource(self):
+        self.assertTrue(files("offline_gcrl").joinpath("ogbench_v1.2.1.yaml").is_file())
+
     def test_medium_and_cube_overrides(self):
         options = {
             "pointmaze-medium-navigate-v0": (0.003, 0.0003, 0.03, 25),

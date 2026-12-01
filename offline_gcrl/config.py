@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -41,8 +42,8 @@ def load_config(path: str | Path, overrides: list[str] | None = None, *, officia
     if official:
         selected = apply_overrides(config, overrides or [])
         env, agent = selected["env_name"], selected["agent"]["name"]
-        table_path = Path(__file__).resolve().parents[1] / "configs" / "ogbench_v1.2.1.yaml"
-        table = yaml.safe_load(table_path.read_text())
+        table_path = files("offline_gcrl").joinpath("ogbench_v1.2.1.yaml")
+        table = yaml.safe_load(table_path.read_text(encoding="utf-8"))
         profile = table["profiles"][table["environments"][env]]
         defaults = {
             "train.save_checkpoints": True, "train.eval_at_start": True,
